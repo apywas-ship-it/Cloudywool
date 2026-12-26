@@ -51,7 +51,7 @@ p{margin:0}
 .ribbon{background:var(--brown);color:#FBF3E6;text-align:center;font-size:13px;padding:6px 12px}
 .ribbon b{font-weight:600}
 .ribbon{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px}
-.vers{display:inline-flex;gap:4px}.vers a{color:#FBF3E6;text-decoration:none;border:1px solid rgba(251,243,230,.55);border-radius:99px;padding:1px 10px;font-size:12.5px}
+.vers{display:inline-flex;gap:4px;max-width:100%;overflow-x:auto;scrollbar-width:none;vertical-align:middle}.vers::-webkit-scrollbar{display:none}.vers a{flex:none;color:#FBF3E6;text-decoration:none;border:1px solid rgba(251,243,230,.55);border-radius:99px;padding:1px 10px;font-size:12.5px}
 .vers a[aria-current=page]{background:#FBF3E6;color:var(--brown);font-weight:600}
 .announce{background:var(--ink);color:#F3E7D6;text-align:center;font-size:14px;padding:8px 12px}
 .top{position:sticky;top:0;z-index:30;background:rgba(250,244,236,.9);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid transparent;transition:border-color .2s}
@@ -299,7 +299,7 @@ body.pdp-on .cmp-pill{bottom:calc(86px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
-<div class="ribbon"><span><b>معاينة التصميم</b> · للمراجعة قبل النقل إلى سلة</span><span class="vers" aria-label="نسخ التصميم"><a href="../">كل التصاميم</a><a href="../v1/" aria-current="page">١</a><a href="../v2/">٢</a><a href="../v3/">٣</a><a href="../v4/">٤</a><a href="../v5/">٥</a><a href="../v6/">٦</a><a href="../v7/">٧</a></span></div>
+<div class="ribbon"><span><b>معاينة التصميم</b> · للمراجعة قبل النقل إلى سلة</span><span class="vers" aria-label="نسخ التصميم"><a href="../">كل التصاميم</a><a href="../v1/" aria-current="page">١</a><a href="../v2/">٢</a><a href="../v3/">٣</a><a href="../v4/">٤</a><a href="../v5/">٥</a><a href="../v5b/">٥ب</a><a href="../v6/">٦</a><a href="../v7/">٧</a><a href="../v7b/">٧ب</a><a href="../v8/">٨</a><a href="../v9/">٩</a><a href="../v10/">١٠</a><a href="../v11/">١١</a><a href="../v12/">١٢</a><a href="../v13/">١٣</a></span></div>
 <div class="announce">أي قطعتين بـ ٢٩٩ ر.س بدل ٣٩٨</div>
 <header class="top" id="top">
   <div class="wrap bar">

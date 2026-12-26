@@ -33,7 +33,7 @@ p{margin:0}
 .cw-vers{max-width:100%;overflow-x:auto;scrollbar-width:none}.cw-vers::-webkit-scrollbar{display:none}
 .cw-ribbon b{font-weight:600}
 .cw-vers{display:flex;gap:4px}
-.cw-vers a{color:#FBF3E6;text-decoration:none;border:1px solid rgba(251,243,230,.5);border-radius:99px;padding:1px 10px}
+.cw-vers a{flex:none;color:#FBF3E6;text-decoration:none;border:1px solid rgba(251,243,230,.5);border-radius:99px;padding:1px 10px}
 .cw-vers a:hover{background:rgba(251,243,230,.12)}
 .cw-vers a[aria-current=page]{background:#FBF3E6;color:#8C6544;font-weight:600}
 
@@ -92,7 +92,10 @@ body{background:var(--bg);color:var(--ink)}
 .card:hover{transform:translateY(-4px);box-shadow:0 18px 44px rgba(46,37,33,.14)}
 .shot{position:relative;aspect-ratio:390/560;overflow:hidden;background:#EFE5D6}
 .shot img{width:100%;height:100%;object-fit:cover;object-position:top}
+.card:focus-visible{outline:3px solid var(--brown);outline-offset:3px}
 .no{position:absolute;top:12px;inset-inline-start:12px;width:40px;height:40px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:600}
+.hl{margin-top:8px!important;color:var(--brown)!important;font-weight:600}
+.new.idea{background:#0E3A2F;color:#D4AF63}
 .new{position:absolute;top:16px;inset-inline-end:12px;background:var(--kraft);color:var(--ink);border-radius:99px;padding:2px 10px;font-size:12.5px;font-weight:600}
 .body{padding:16px 18px 20px;display:flex;flex-direction:column;gap:6px;flex:1}
 .body b{font-size:19px}
@@ -105,8 +108,8 @@ footer{text-align:center;color:var(--mute);font-size:13px;padding:0 18px 40px}
 <header class="top">
   <img src="img/mark.webp" alt=""><div class="q">cloudy wool</div>
   <span class="en">Store design review</span>
-  <h1>٧ تصاميم للمتجر</h1>
-  <p>كل تصميم صفحة كاملة تشتغل: اختيار اللون، السلة، وعرض القطعتين. فوق كل صفحة أزرار للتنقل بين التصاميم.</p>
+  <h1>١٥ تصميم للمتجر</h1>
+  <p>كل تصميم صفحة كاملة تشتغل على الجوال والكمبيوتر: اختيار اللون، السلة، وعرض القطعتين. فوق كل صفحة أزرار للتنقل بين التصاميم.</p><p class="hl">الجديدة: ٥ب، ٧ب، ٨ إلى ١٣</p>
 </header>
 <main class="grid">
   <a class="card" href="v1/"><div class="shot"><img src="thumbs/v1.jpg" alt="" loading="lazy"><span class="no">١</span></div><div class="body"><b>الكلاسيكي</b><p>متجر بأقسام: واجهة، اختيار اللون، الطرق، العروض، التفاصيل، وصفحة منتج.</p><span class="go">فتح التصميم</span></div></a>
@@ -114,8 +117,16 @@ footer{text-align:center;color:var(--mute);font-size:13px;padding:0 18px 40px}
   <a class="card" href="v3/"><div class="shot"><img src="thumbs/v3.jpg" alt="" loading="lazy"><span class="no">٣</span></div><div class="body"><b>لوك بوك</b><p>مجلة داكنة: كل طريقة بصفحة كاملة، وشريط اللون ثابت تحت ويلوّن كل الإطلالات.</p><span class="go">فتح التصميم</span></div></a>
   <a class="card" href="v4/"><div class="shot"><img src="thumbs/v4.jpg" alt="" loading="lazy"><span class="no">٤</span></div><div class="body"><b>جدار الألوان</b><p>جدار صور القماش الحقيقية، تصفية حسب اللون، وبطاقة لكل لون فيها الطرق الأربع.</p><span class="go">فتح التصميم</span></div></a>
   <a class="card" href="v5/"><div class="shot"><img src="thumbs/v5.jpg" alt="" loading="lazy"><span class="no">٥</span></div><div class="body"><b>صمّم قطعتك</b><p>استوديو تفاعلي: الصفحة كلها تتلوّن بلونك، وقرص ألوان، وتبديل الطريقة على المجسّم.</p><span class="go">فتح التصميم</span></div></a>
+  <a class="card" href="v5b/"><div class="shot"><img src="thumbs/v5b.jpg" alt="" loading="lazy"><span class="no">٥ب</span><span class="new">جديد</span></div><div class="body"><b>صمّم قطعتك · متجر كامل</b><p>نفس الاستوديو فوق، وتحته المتجر كامل: كل الألوان، الطرق، العرض، التفاصيل، الهدية، والأسئلة.</p><span class="go">فتح التصميم</span></div></a>
   <a class="card" href="v6/"><div class="shot"><img src="thumbs/v6.jpg" alt="" loading="lazy"><span class="no">٦</span></div><div class="body"><b>عرض القطعتين</b><p>العرض هو البطل: قطعتين جنب بعض، كل وحدة بلونها، وفاتورة تحسب التوفير.</p><span class="go">فتح التصميم</span></div></a>
   <a class="card" href="v7/"><div class="shot"><img src="thumbs/v7.jpg" alt="" loading="lazy"><span class="no">٧</span></div><div class="body"><b>مساعد الاختيار</b><p>أربعة أسئلة، سؤال بكل شاشة: الطريقة، اللون، النقشة، لك أو هدية.. وبعدها النتيجة.</p><span class="go">فتح التصميم</span></div></a>
+  <a class="card" href="v7b/"><div class="shot"><img src="thumbs/v7b.jpg" alt="" loading="lazy"><span class="no">٧ب</span><span class="new">جديد</span></div><div class="body"><b>مساعد الاختيار · متجر كامل</b><p>الأسئلة الأربعة كما هي مع زر تخطّي، وتحتها المتجر كامل بكل أقسامه.</p><span class="go">فتح التصميم</span></div></a>
+  <a class="card" href="v8/"><div class="shot"><img src="thumbs/v8.jpg" alt="" loading="lazy"><span class="no">٨</span><span class="new">جديد</span></div><div class="body"><b>عجلات الألوان</b><p>ثلاث عجلات تدور: اللون، النقشة، والطريقة. القطعة تتلوّن مع كل تحريكة، وزر «لفّة» عشوائي.</p><span class="go">فتح التصميم</span></div></a>
+  <a class="card" href="v9/"><div class="shot"><img src="thumbs/v9.jpg" alt="" loading="lazy"><span class="no">٩</span><span class="new">جديد</span></div><div class="body"><b>قصص</b><p>مثل قصص سناب وإنستقرام: كل لون قصة، اللمس للتنقل، والسحب للأعلى للإضافة.</p><span class="go">فتح التصميم</span></div></a>
+  <a class="card" href="v10/"><div class="shot"><img src="thumbs/v10.jpg" alt="" loading="lazy"><span class="no">١٠</span><span class="new">جديد</span></div><div class="body"><b>جريدة الشتاء</b><p>صفحة جريدة: خبر رئيسي، طقس الرياض، إعلانات مبوّبة عليها دائرة حمراء، وقسيمة طلب بالمقص.</p><span class="go">فتح التصميم</span></div></a>
+  <a class="card" href="v11/"><div class="shot"><img src="thumbs/v11.jpg" alt="" loading="lazy"><span class="no">١١</span><span class="new">جديد</span></div><div class="body"><b>طاولة الصور</b><p>صور فورية على طاولة: السحب للعلبة يضيف، واللمس يكبّر الصورة ويقلبها.</p><span class="go">فتح التصميم</span></div></a>
+  <a class="card" href="v12/"><div class="shot"><img src="thumbs/v12.jpg" alt="" loading="lazy"><span class="no">١٢</span><span class="new">جديد</span></div><div class="body"><b>آلة الشتاء</b><p>آلة بيع: اللمس على قطعة، وزر «إسقاط» يطيّحها في فتحة الاستلام.</p><span class="go">فتح التصميم</span></div></a>
+  <a class="card" href="v13/"><div class="shot"><img src="thumbs/v13.jpg" alt="" loading="lazy"><span class="no">١٣</span><span class="new idea">فكرة للبيع</span></div><div class="body"><b>هدية تتكلم</b><p>فكرة للبيع: رسالة الهدية مخبّاة في شعار NFC، والثانية لك بـ ١٠٠ ر.س.</p><span class="go">فتح التصميم</span></div></a>
 </main>
 <footer>معاينة تصميم · الصور الحالية مؤقتة وتُستبدل بصور التصوير · الأزرار تجريبية</footer>
 </body>
