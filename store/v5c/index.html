@@ -188,9 +188,9 @@ body{background:#FAF6EF;color:var(--ink)}
 .wm{font-size:clamp(30px,9vw,54px);margin-top:2px;letter-spacing:.01em}
 .tag{font-family:Jost,sans-serif;font-weight:400;letter-spacing:.32em;text-transform:uppercase;font-size:clamp(11px,3vw,14px);color:#8C6544;margin-top:6px;direction:ltr}
 .ar{font-size:clamp(21px,5.8vw,36px);font-weight:600;margin-top:8px;line-height:1.35}
-.morph{position:relative;margin-top:8px;width:min(40vw,170px);aspect-ratio:100/140}
+.morph{position:relative;margin-top:8px;width:min(36vw,152px);aspect-ratio:660/1030}
 .morph::before{content:"";position:absolute;left:50%;bottom:2%;width:120%;height:26%;transform:translateX(-50%);background:radial-gradient(closest-side,#fff,rgba(255,255,255,0));border-radius:50%}
-.morph svg{position:relative;width:100%;height:100%;overflow:visible}
+.morph img{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .9s ease}.morph img.on{opacity:1}
 .ml{display:block;margin-top:4px;font-size:13.5px;color:var(--mute)}
 .ml b{color:var(--ink);font-weight:600}
 .cta{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;justify-content:center}
@@ -218,7 +218,7 @@ body{background:#FAF6EF;color:var(--ink)}
 .rail::-webkit-scrollbar{display:none}
 .way{position:relative;flex:none;width:min(66vw,260px);scroll-snap-align:start;background:#fff;border-radius:26px;padding:16px 14px 16px;text-align:center;box-shadow:0 10px 28px rgba(46,37,33,.07);display:flex;flex-direction:column;align-items:center}
 .way .no{position:absolute;top:12px;inset-inline-end:16px;font-family:Jost,sans-serif;color:var(--acc);font-size:14px}
-.way svg{width:46%;aspect-ratio:100/140;overflow:visible}
+.way .fig{width:52%;aspect-ratio:660/1030;opacity:0;transform:translateY(10px);transition:opacity .7s ease,transform .7s ease}.way.in .fig{opacity:1;transform:none}
 .way h3{font-size:18px;font-weight:600;margin-top:6px}
 .way .ew{font-family:Jost,sans-serif;font-size:10.5px;letter-spacing:.2em;color:#8C6544;direction:ltr}
 .way p{color:var(--mute);font-size:13.5px;margin-top:6px;min-height:2.9em;line-height:1.45}
@@ -234,7 +234,7 @@ body{background:#FAF6EF;color:var(--ink)}
 .vframe b{display:block;font-size:18px}
 .vframe small{color:var(--mute)}
 .vframe .ghosts{position:absolute;inset:auto 0 8% 0;display:flex;justify-content:center;gap:4%;opacity:.16;pointer-events:none}
-.vframe .ghosts svg{width:9%;aspect-ratio:100/140}
+.vframe .ghosts img{width:7%;aspect-ratio:660/1030}
 /* ---------- 3 · buy (the studio from 5) ---------- */
 .buy{position:relative;background:var(--tint);transition:background-color .6s ease;padding:50px 0 30px;overflow:hidden;scroll-margin-top:0}
 .buy::before{content:"";position:absolute;inset:0;background:radial-gradient(60% 46% at 50% 40%,rgba(255,255,255,.75),transparent 70%),linear-gradient(to bottom,transparent 60%,var(--tint2));pointer-events:none;transition:background .6s}
@@ -293,12 +293,12 @@ body{background:#FAF6EF;color:var(--ink)}
   .hin{display:grid;grid-template-columns:1.1fr .9fr;align-items:center;text-align:start;gap:30px;max-width:1120px;width:100%}
   .hin .txt{display:flex;flex-direction:column;align-items:flex-start}
   .hin .art{grid-column:2;grid-row:1;justify-self:center;text-align:center}
-  .morph{width:min(30vw,320px)}
+  .morph{width:min(26vw,290px)}
   .cta{justify-content:flex-start}
   .mk{width:120px}
   .rail{display:grid;grid-template-columns:repeat(6,1fr);overflow:visible;max-width:1240px;margin:auto;padding:26px 28px 8px;gap:16px}
   .way{width:auto}
-  .way svg{width:62%}
+  .way .fig{width:66%}
   .prog{display:none}
   .app{grid-template-columns:1.2fr .8fr;align-items:center;gap:20px 40px}
   .left{grid-column:1;grid-row:1/4}.title,.ctrl,.pbox{grid-column:2}.title{align-self:end;text-align:start}.ctrl{align-self:start}
@@ -310,7 +310,7 @@ body{background:#FAF6EF;color:var(--ink)}
   :root{--pill-bottom:110px}
 }
 @media(max-width:899px){.hin .txt,.hin .art{display:contents}}
-@media (prefers-reduced-motion:reduce){.cl,.down svg{animation:none!important}.draw path,.draw ellipse,.draw circle{animation:none!important;stroke-dashoffset:0!important;opacity:1!important}}
+@media (prefers-reduced-motion:reduce){.morph img,.way .fig{transition:none!important}.way .fig{opacity:1;transform:none}.cl,.down svg{animation:none!important}.draw path,.draw ellipse,.draw circle{animation:none!important;stroke-dashoffset:0!important;opacity:1!important}}
 </style>
 </head>
 <body class="v5">
@@ -336,7 +336,7 @@ body{background:#FAF6EF;color:var(--ink)}
       <h1 class="ar">شال واحد.. وطرق لبس ما تنتهي</h1>
     </div>
     <div class="art">
-      <div class="morph" aria-hidden="true"><svg viewBox="0 0 100 140" id="morph"></svg></div>
+      <div class="morph" id="morph" aria-hidden="true"></div>
       <span class="ml" aria-live="polite"><b id="mNum">١</b> / ١١ · <span id="mName"></span></span>
     </div>
     <div class="txt"><div class="cta"><a class="cw-btn" href="#buy">اختيار اللون</a><a class="ghost" href="#ways">الطرق الـ ١١</a></div></div>
@@ -525,20 +525,21 @@ const {COMBOS,BASES,WAYS,$,$$,ar,find,pats,nm,img,fig,paint,add,mix,hex}=CW;
 const W11=[{"k": "scarf", "ar": "لفّة كلاسيك", "en": "Classic wrap", "how": "حول الرقبة والطرفين قدام", "tag": "بدون أزرار", "svg": "<circle cx=\"50\" cy=\"21\" r=\"8\"/><path d=\"M41 36 L37 132 M59 36 L63 132 M37 132 L63 132\"/><path d=\"M40 34 Q50 30 60 34\"/><path d=\"M39 35 Q50 44 61 35\"/><path d=\"M45 39 L42 96 L51 96 L51 42\"/><path d=\"M42.6 86 L51 86 M42.3 90 L51 90\"/><path d=\"M55 40 L58 82 L65 80 L60 37\"/>"}, {"k": "shawl", "ar": "شال على الكتوف", "en": "Open shawl", "how": "مفرود على الكتوف ومفتوح", "tag": "بدون أزرار", "svg": "<circle cx=\"50\" cy=\"21\" r=\"8\"/><path d=\"M41 36 L37 132 M59 36 L63 132 M37 132 L63 132\"/><path d=\"M30 42 Q50 26 70 42 L72 104 L62 104 L60 46 Q50 38 40 46 L38 104 L28 104 Z\"/><path d=\"M28.5 96 L38.3 96 M61.7 96 L71.7 96\"/>"}, {"k": "throw", "ar": "لفّة مع طرف للخلف", "en": "Over-the-shoulder", "how": "لفّة، وطرف واحد يرجع فوق الكتف", "tag": "بدون أزرار", "svg": "<circle cx=\"50\" cy=\"21\" r=\"8\"/><path d=\"M41 36 L37 132 M59 36 L63 132 M37 132 L63 132\"/><path d=\"M40 34 Q50 30 60 34\"/><path d=\"M39 35 Q50 44 61 35\"/><path d=\"M45 39 L43 100 L52 100 L51 42\"/><path d=\"M57 37 Q72 40 70 60 L76 62 Q78 38 60 33\"/>"}, {"k": "infinity", "ar": "لفّة دائرية", "en": "Infinity loop", "how": "الطرفين متصلين بأزرار الزوايا ويلتف مرتين", "tag": "أزرار الزوايا", "svg": "<circle cx=\"50\" cy=\"21\" r=\"8\"/><path d=\"M41 36 L37 132 M59 36 L63 132 M37 132 L63 132\"/><ellipse cx=\"50\" cy=\"40\" rx=\"15\" ry=\"6\"/><ellipse cx=\"50\" cy=\"50\" rx=\"13\" ry=\"7\"/><circle cx=\"63\" cy=\"50\" r=\"2.2\" fill=\"#C9A27A\" stroke=\"none\"/>"}, {"k": "cross", "ar": "متقاطع على الصدر", "en": "Cross-front", "how": "الطرفين يتقاطعون قدام ويتثبتون", "tag": "بدون أزرار / زر أمامي", "svg": "<circle cx=\"50\" cy=\"21\" r=\"8\"/><path d=\"M41 36 L37 132 M59 36 L63 132 M37 132 L63 132\"/><path d=\"M38 36 L62 78 L66 74 L44 34\"/><path d=\"M62 36 L38 78 L34 74 L56 34\"/><path d=\"M34 74 L30 92 L38 92 L38 78 M66 74 L70 92 L62 92 L62 78\"/>"}, {"k": "poncho", "ar": "بونشو", "en": "Poncho", "how": "مطوي ومقفول قدام، بدون أكمام", "tag": "زر أمامي", "svg": "<circle cx=\"50\" cy=\"21\" r=\"8\"/><path d=\"M41 100 L37 132 L63 132 L59 100\"/><path d=\"M40 33 Q50 29 60 33 L82 100 L18 100 Z\"/><circle cx=\"50\" cy=\"40\" r=\"2.2\" fill=\"#C9A27A\" stroke=\"none\"/>"}, {"k": "cape", "ar": "كاب مفتوح", "en": "Open cape", "how": "الأكمام مسكّرة والقدام مفتوح", "tag": "أزرار الأكمام", "svg": "<circle cx=\"50\" cy=\"21\" r=\"8\"/><path d=\"M41 36 L37 132 M59 36 L63 132 M37 132 L63 132\"/><path d=\"M40 33 Q50 29 60 33 L93 62 L87 74 L66 60 L68 118 L32 118 L34 60 L13 74 L7 62 Z\"/><path d=\"M84 54 L78 67 M16 54 L22 67\"/><circle cx=\"84\" cy=\"62\" r=\"2.2\" fill=\"#C9A27A\" stroke=\"none\"/><circle cx=\"16\" cy=\"62\" r=\"2.2\" fill=\"#C9A27A\" stroke=\"none\"/>"}, {"k": "closed", "ar": "كاب مقفول", "en": "Closed cape", "how": "الأكمام مسكّرة والقدام مقفول", "tag": "أكمام + زر أمامي", "svg": "<circle cx=\"50\" cy=\"21\" r=\"8\"/><path d=\"M40 33 Q50 29 60 33 L93 62 L87 74 L66 60 L68 118 L32 118 L34 60 L13 74 L7 62 Z\"/><path d=\"M84 54 L78 67 M16 54 L22 67\"/><path d=\"M50 34 L50 118\"/><path d=\"M37 118 L36 132 L64 132 L63 118\"/><circle cx=\"50\" cy=\"48\" r=\"2.2\" fill=\"#C9A27A\" stroke=\"none\"/>"}, {"k": "hood", "ar": "كاب بقبعة", "en": "Hooded cape", "how": "الطرف العلوي يصير قبعة", "tag": "أكمام + زر الظهر", "svg": "<circle cx=\"50\" cy=\"21\" r=\"8\"/><path d=\"M41 36 L37 132 M59 36 L63 132 M37 132 L63 132\"/><path d=\"M40 33 Q50 29 60 33 L93 62 L87 74 L66 60 L68 118 L32 118 L34 60 L13 74 L7 62 Z\"/><path d=\"M84 54 L78 67 M16 54 L22 67\"/><path d=\"M38 36 Q35 7 50 6 Q65 7 62 36\"/><circle cx=\"50\" cy=\"62\" r=\"2.2\" fill=\"#C9A27A\" stroke=\"none\"/>"}, {"k": "headwrap", "ar": "لثمة / غطاء راس", "en": "Head wrap", "how": "فوق الراس وحول الرقبة", "tag": "بدون أزرار", "svg": "<circle cx=\"50\" cy=\"21\" r=\"8\"/><path d=\"M41 36 L37 132 M59 36 L63 132 M37 132 L63 132\"/><path d=\"M38 34 Q35 8 50 7 Q65 8 62 34\"/><path d=\"M38 34 Q50 46 62 34\"/><path d=\"M42 40 L40 88 L49 88 L48 42\"/><path d=\"M58 40 Q74 46 68 66\"/>"}, {"k": "shrug", "ar": "كاب قصير", "en": "Short cape", "how": "الأكمام مسكّرة والشال مطوي قصير", "tag": "أزرار الأكمام", "svg": "<circle cx=\"50\" cy=\"21\" r=\"8\"/><path d=\"M41 36 L37 132 M59 36 L63 132 M37 132 L63 132\"/><path d=\"M40 33 Q50 29 60 33 L88 58 L82 68 L62 52 L56 120 L46 120 L38 52 L18 68 L12 58 Z\"/><circle cx=\"85\" cy=\"63\" r=\"2.2\" fill=\"#C9A27A\" stroke=\"none\"/><circle cx=\"15\" cy=\"63\" r=\"2.2\" fill=\"#C9A27A\" stroke=\"none\"/>"}];
 const TRY={cape:'cape',closed:'closed',hood:'hooded',scarf:'scarf'};
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const art=k=>'<g class="ln">'+W11.find(w=>w.k===k).svg+'</g>';
+const wayImg=k=>'../img/way-'+k+'.svg';
 
 /* 1 · hero: one figure, eleven ways */
-let mi=0, prev='';
-function morph(){const w=W11[mi], s=$('#morph');
-  s.innerHTML=(prev?'<g class="fadeout">'+prev+'</g>':'')+'<g class="'+(reduced?'':'draw')+'">'+art(w.k)+'</g>'; prev=art(w.k);
+let mi=0;
+$('#morph').innerHTML=W11.map(w=>'<img src="'+wayImg(w.k)+'" alt="" decoding="async">').join('');
+function morph(){const w=W11[mi];
+  $$('#morph img').forEach((im,i)=>im.classList.toggle('on',i===mi));
   $('#mNum').textContent=ar(mi+1); $('#mName').textContent=w.ar; mi=(mi+1)%W11.length}
 morph(); if(!reduced)setInterval(morph,3200);
 
 /* 2 · endless styles */
-$('#rail').innerHTML=W11.map((w,i)=>`<article class="way" data-k="${w.k}"><span class="no">${ar(i+1)}</span><svg viewBox="0 0 100 140" aria-hidden="true"><g>${art(w.k)}</g></svg>
+$('#rail').innerHTML=W11.map((w,i)=>`<article class="way" data-k="${w.k}"><span class="no">${ar(i+1)}</span><img class="fig" src="${wayImg(w.k)}" alt="" loading="lazy" decoding="async">
   <h3>${w.ar}</h3><span class="ew">${w.en.toUpperCase()}</span><p>${w.how}</p><span class="tg">${w.tag}</span>${TRY[w.k]?`<button class="try" data-try="${TRY[w.k]}">تجربتها بلونك ↓</button>`:''}</article>`).join('');
-$('#ghosts').innerHTML=W11.map(w=>`<svg viewBox="0 0 100 140">${art(w.k)}</svg>`).join('');
-const io=window.IntersectionObserver?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const a=e.target; a.classList.add('in'); if(!reduced)a.querySelector('svg>g').classList.add('draw'); io.unobserve(a)}}),{threshold:.35}):null;
+$('#ghosts').innerHTML=W11.map(w=>`<img src="${wayImg(w.k)}" alt="" loading="lazy">`).join('');
+const io=window.IntersectionObserver?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const a=e.target; a.classList.add('in'); io.unobserve(a)}}),{threshold:.35}):null;
 $$('.way').forEach(a=>io?io.observe(a):a.classList.add('in'));
 const rail=$('#rail');
 rail.addEventListener('scroll',()=>{const m=rail.scrollWidth-rail.clientWidth; if(m>0)$('#pg').style.width=(9+91*Math.abs(rail.scrollLeft)/m)+'%'},{passive:true});
