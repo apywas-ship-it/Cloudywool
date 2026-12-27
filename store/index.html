@@ -111,34 +111,41 @@ footer{text-align:center;color:var(--mute);font-size:13px;padding:0 18px 40px}
 .wl .t b{font-size:17px}.wl .t small{color:var(--mute);font-size:13.5px}
 .wl .a{font-size:22px;color:var(--brown)}
 @media (min-width:700px){.wl .f img{width:48px}.wl .t b{font-size:20px}}
+
+.back{display:inline-flex;align-items:center;gap:6px;margin:16px auto 0;color:var(--brown);font-weight:600;text-decoration:none}
+.new.base{background:var(--ink);color:var(--bg)}
+
+.two{max-width:980px;margin:auto;padding:22px 18px 10px;display:grid;gap:18px}
+.btn{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:18px;background:var(--card);border-radius:30px;padding:16px 18px 16px 22px;text-decoration:none;color:var(--ink);box-shadow:0 12px 34px rgba(46,37,33,.08);transition:transform .2s,box-shadow .2s}
+.btn:hover{transform:translateY(-4px);box-shadow:0 18px 44px rgba(46,37,33,.14)}
+.btn:focus-visible{outline:3px solid var(--brown);outline-offset:3px}
+.btn .stack{position:relative;width:118px;height:150px;flex:none}
+.btn .stack img{position:absolute;top:0;width:82px;aspect-ratio:390/560;object-fit:cover;object-position:top;border-radius:14px;box-shadow:0 8px 20px rgba(46,37,33,.18);border:2px solid #fff}
+.btn .stack img:nth-child(1){inset-inline-start:0;transform:rotate(-6deg);top:12px}
+.btn .stack img:nth-child(2){inset-inline-start:18px;top:4px;transform:rotate(2deg)}
+.btn .stack img:nth-child(3){inset-inline-start:36px;top:10px;transform:rotate(8deg)}
+.btn .k{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:600;margin-bottom:6px}
+.btn b{display:block;font-size:clamp(21px,5.4vw,28px);line-height:1.25}
+.btn p{color:var(--mute);font-size:14.5px;margin-top:4px}
+.btn .go{display:inline-flex;margin-top:10px;min-height:42px;padding:0 18px;border-radius:99px;align-items:center;background:var(--ink);color:var(--bg);font-weight:600;font-size:15px}
+.btn.b2{background:#2E2521;color:#FAF4EC}.btn.b2 p{color:#D7CABB}.btn.b2 .k,.btn.b2 .go{background:#FAF4EC;color:#2E2521}
+@media(min-width:760px){.two{grid-template-columns:1fr 1fr}.btn{grid-template-columns:1fr;justify-items:start;padding:22px}.btn .stack{width:150px;height:170px}.btn .stack img{width:100px}}
 </style>
 </head>
 <body>
 <header class="top">
   <img src="img/mark.webp" alt=""><div class="q">cloudy wool</div>
   <span class="en">Store design review</span>
-  <h1>١٦ تصميم للمتجر</h1>
-  <p>كل تصميم صفحة كاملة تشتغل على الجوال والكمبيوتر: اختيار اللون، السلة، وعرض القطعتين. فوق كل صفحة أزرار للتنقل بين التصاميم.</p><p class="hl">الأحدث: ٥ج · وقبلها ٥ب، ٧ب، ٨ إلى ١٣</p>
+  <h1>تصاميم المتجر</h1>
+  <p>زرّين: الأول فيه كل التصاميم السابقة، والثاني فيه ٥ج وبدائله الخمسة.</p>
 </header>
-<a class="wl" href="ways/"><span class="f"><img src="img/way-shawl.svg" alt=""><img src="img/way-hood.svg" alt=""><img src="img/way-poncho.svg" alt=""><img src="img/way-headwrap.svg" alt=""></span><span class="t"><b>رسومات طرق اللبس</b><small>١١ طريقة · ٧ رسومات جديدة من الفيديو</small></span><span class="a" aria-hidden="true">←</span></a>
-<main class="grid">
-  <a class="card" href="v1/"><div class="shot"><img src="thumbs/v1.jpg" alt="" loading="lazy"><span class="no">١</span></div><div class="body"><b>الكلاسيكي</b><p>متجر بأقسام: واجهة، اختيار اللون، الطرق، العروض، التفاصيل، وصفحة منتج.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v2/"><div class="shot"><img src="thumbs/v2.jpg" alt="" loading="lazy"><span class="no">٢</span><span class="new">فكرتك</span></div><div class="body"><b>صفحة الشراء</b><p>صفحة وحدة مثل صفحة إتمام الشراء: صورة لكل طريقة، وتحريك صف اللون والنقشة.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v3/"><div class="shot"><img src="thumbs/v3.jpg" alt="" loading="lazy"><span class="no">٣</span></div><div class="body"><b>لوك بوك</b><p>مجلة داكنة: كل طريقة بصفحة كاملة، وشريط اللون ثابت تحت ويلوّن كل الإطلالات.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v4/"><div class="shot"><img src="thumbs/v4.jpg" alt="" loading="lazy"><span class="no">٤</span></div><div class="body"><b>جدار الألوان</b><p>جدار صور القماش الحقيقية، تصفية حسب اللون، وبطاقة لكل لون فيها الطرق الأربع.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v5/"><div class="shot"><img src="thumbs/v5.jpg" alt="" loading="lazy"><span class="no">٥</span></div><div class="body"><b>صمّم قطعتك</b><p>استوديو تفاعلي: الصفحة كلها تتلوّن بلونك، وقرص ألوان، وتبديل الطريقة على المجسّم.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v5b/"><div class="shot"><img src="thumbs/v5b.jpg" alt="" loading="lazy"><span class="no">٥ب</span><span class="new">جديد</span></div><div class="body"><b>صمّم قطعتك · متجر كامل</b><p>نفس الاستوديو فوق، وتحته المتجر كامل: كل الألوان، الطرق، العرض، التفاصيل، الهدية، والأسئلة.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v5c/"><div class="shot"><img src="thumbs/v5c.jpg" alt="" loading="lazy"><span class="no">٥ج</span><span class="new">جديد</span></div><div class="body"><b>غيمة وحدة · ١ + ٥</b><p>أولاً الهوية: «One cloud, endless styles». بعدها الطرق الـ ١١ بالرسم، ومكان الفيديو. وتحت، استوديو الألوان للشراء.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v6/"><div class="shot"><img src="thumbs/v6.jpg" alt="" loading="lazy"><span class="no">٦</span></div><div class="body"><b>عرض القطعتين</b><p>العرض هو البطل: قطعتين جنب بعض، كل وحدة بلونها، وفاتورة تحسب التوفير.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v7/"><div class="shot"><img src="thumbs/v7.jpg" alt="" loading="lazy"><span class="no">٧</span></div><div class="body"><b>مساعد الاختيار</b><p>أربعة أسئلة، سؤال بكل شاشة: الطريقة، اللون، النقشة، لك أو هدية.. وبعدها النتيجة.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v7b/"><div class="shot"><img src="thumbs/v7b.jpg" alt="" loading="lazy"><span class="no">٧ب</span><span class="new">جديد</span></div><div class="body"><b>مساعد الاختيار · متجر كامل</b><p>الأسئلة الأربعة كما هي مع زر تخطّي، وتحتها المتجر كامل بكل أقسامه.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v8/"><div class="shot"><img src="thumbs/v8.jpg" alt="" loading="lazy"><span class="no">٨</span><span class="new">جديد</span></div><div class="body"><b>عجلات الألوان</b><p>ثلاث عجلات تدور: اللون، النقشة، والطريقة. القطعة تتلوّن مع كل تحريكة، وزر «لفّة» عشوائي.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v9/"><div class="shot"><img src="thumbs/v9.jpg" alt="" loading="lazy"><span class="no">٩</span><span class="new">جديد</span></div><div class="body"><b>قصص</b><p>مثل قصص سناب وإنستقرام: كل لون قصة، اللمس للتنقل، والسحب للأعلى للإضافة.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v10/"><div class="shot"><img src="thumbs/v10.jpg" alt="" loading="lazy"><span class="no">١٠</span><span class="new">جديد</span></div><div class="body"><b>جريدة الشتاء</b><p>صفحة جريدة: خبر رئيسي، طقس الرياض، إعلانات مبوّبة عليها دائرة حمراء، وقسيمة طلب بالمقص.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v11/"><div class="shot"><img src="thumbs/v11.jpg" alt="" loading="lazy"><span class="no">١١</span><span class="new">جديد</span></div><div class="body"><b>طاولة الصور</b><p>صور فورية على طاولة: السحب للعلبة يضيف، واللمس يكبّر الصورة ويقلبها.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v12/"><div class="shot"><img src="thumbs/v12.jpg" alt="" loading="lazy"><span class="no">١٢</span><span class="new">جديد</span></div><div class="body"><b>آلة الشتاء</b><p>آلة بيع: اللمس على قطعة، وزر «إسقاط» يطيّحها في فتحة الاستلام.</p><span class="go">فتح التصميم</span></div></a>
-  <a class="card" href="v13/"><div class="shot"><img src="thumbs/v13.jpg" alt="" loading="lazy"><span class="no">١٣</span><span class="new idea">فكرة للبيع</span></div><div class="body"><b>هدية تتكلم</b><p>فكرة للبيع: رسالة الهدية مخبّاة في شعار NFC، والثانية لك بـ ١٠٠ ر.س.</p><span class="go">فتح التصميم</span></div></a>
+<main class="two">
+  <a class="btn b1" href="all/"><span class="stack" aria-hidden="true"><img src="thumbs/v1.jpg" alt=""><img src="thumbs/v8.jpg" alt=""><img src="thumbs/v13.jpg" alt=""></span>
+    <span><span class="k">١</span><b>التصاميم الـ ١٥</b><p>كل التصاميم السابقة: من الكلاسيكي إلى «هدية تتكلم».</p><span class="go">فتح</span></span></a>
+  <a class="btn b2" href="5c/"><span class="stack" aria-hidden="true"><img src="thumbs/v5c1.jpg" alt=""><img src="thumbs/v5c3.jpg" alt=""><img src="thumbs/v5c.jpg" alt=""></span>
+    <span><span class="k">٢</span><b>٥ج + ٥ بدائل</b><p>التصميم المختار، وخمس بدائل له: ليل، الصورة أولاً، بناء القطعتين، قصة الطرق، بسيط.</p><span class="go">فتح</span></span></a>
 </main>
+<a class="wl" href="ways/"><span class="f"><img src="img/way-shawl.svg" alt=""><img src="img/way-hood.svg" alt=""><img src="img/way-poncho.svg" alt=""><img src="img/way-headwrap.svg" alt=""></span><span class="t"><b>رسومات طرق اللبس</b><small>١١ طريقة · ٧ رسومات جديدة من الفيديو</small></span><span class="a" aria-hidden="true">←</span></a>
 <footer>معاينة تصميم · الصور الحالية مؤقتة وتُستبدل بصور التصوير · الأزرار تجريبية</footer>
 </body>
 </html>
