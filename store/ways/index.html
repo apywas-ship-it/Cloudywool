@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Cloudy Wool · طرق لبس الشال</title>
+<meta name="theme-color" content="#FAF4EC">
+<link rel="icon" href="../img/mark.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Jost:wght@400;500&family=Quicksand:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#FAF4EC;--paper:#F4ECDF;--card:#FFFCF7;--ink:#2E2521;--mute:#6B5A4E;--kraft:#C9A27A;--brown:#8C6544;--line:#E4D6C2;
+  --sc:#2F2826;--sh:#4A403B;--si:#3A312D;--sl:#1F1917;--bd:#C9A27A;--pt:#8C6544;--pl:#EEDCC2;--pill-bottom:18px}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:16px/1.7 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip}
+img{display:block;max-width:100%}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--brown);outline-offset:3px;border-radius:10px}
+h1,h2,h3{margin:0;line-height:1.2;font-weight:600}
+p{margin:0}
+[hidden]{display:none!important}
+.fig svg{display:block;width:100%;height:100%}
+.q{font-family:Quicksand,sans-serif;font-weight:500}
+.en{font:500 11.5px/1.4 Jost,sans-serif;letter-spacing:.3em;text-transform:uppercase;direction:ltr;unicode-bidi:isolate}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* preview ribbon with the design buttons */
+.cw-ribbon{position:relative;z-index:50;background:#8C6544;color:#FBF3E6;font-size:12.5px;line-height:1.5;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px 12px;padding:6px 10px;white-space:nowrap}
+.cw-ribbon>*{flex:none}
+.cw-vers{max-width:100%;overflow-x:auto;scrollbar-width:none}.cw-vers::-webkit-scrollbar{display:none}
+.cw-ribbon b{font-weight:600}
+.cw-vers{display:flex;gap:4px}
+.cw-vers a{flex:none;color:#FBF3E6;text-decoration:none;border:1px solid rgba(251,243,230,.5);border-radius:99px;padding:1px 10px}
+.cw-vers a:hover{background:rgba(251,243,230,.12)}
+.cw-vers a[aria-current=page]{background:#FBF3E6;color:#8C6544;font-weight:600}
+
+/* cart drawer, compare sheet, toast */
+.cw-badge{position:absolute;top:4px;left:2px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:var(--brown);color:#fff;font-size:12px;line-height:20px;text-align:center;font-weight:500}
+.cw-scrim{position:fixed;inset:0;z-index:70;background:rgba(30,24,21,.5);opacity:0;pointer-events:none;transition:opacity .25s}
+.cw-scrim.on{opacity:1;pointer-events:auto}
+.cw-drawer{position:fixed;z-index:71;top:0;bottom:0;left:0;width:min(420px,92vw);background:#FAF4EC;color:#2E2521;transform:translateX(-102%);visibility:hidden;transition:transform .3s,visibility .3s;display:flex;flex-direction:column;font-family:"IBM Plex Sans Arabic",system-ui,sans-serif}
+.cw-drawer.on{transform:none;visibility:visible}
+.cw-sheet{position:fixed;z-index:71;left:0;right:0;bottom:0;max-height:88vh;background:#FAF4EC;color:#2E2521;border-radius:24px 24px 0 0;transform:translateY(102%);visibility:hidden;transition:transform .3s,visibility .3s;display:flex;flex-direction:column;font-family:"IBM Plex Sans Arabic",system-ui,sans-serif}
+.cw-sheet.on{transform:none;visibility:visible}
+@media(min-width:900px){.cw-sheet{left:50%;right:auto;width:min(920px,92vw);bottom:auto;top:50%;border-radius:24px;transform:translate(-50%,-46%);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s,visibility .25s}
+  .cw-sheet.on{transform:translate(-50%,-50%);opacity:1;pointer-events:auto}}
+.cw-ph{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #E4D6C2}
+.cw-ph h3{font-size:19px}
+.cw-x{width:44px;height:44px;display:grid;place-items:center;border-radius:50%}
+.cw-x:hover{background:rgba(46,37,33,.06)}
+.cw-x svg,.cw-ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.cw-pb{flex:1;overflow:auto;padding:14px 18px}
+.cw-pf{padding:14px 18px calc(16px + env(safe-area-inset-bottom));border-top:1px solid #E4D6C2}
+.cw-line{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #E4D6C2}
+.cw-line img{width:64px;height:64px;border-radius:14px;object-fit:cover}
+.cw-line .t{flex:1}.cw-line .t b{display:block;font-size:15.5px}.cw-line .t small{color:#6B5A4E}
+.cw-q{display:flex;align-items:center;border:1px solid #E4D6C2;border-radius:99px;background:#FFFCF7}
+.cw-q button{width:34px;height:38px;font-size:18px}.cw-q span{min-width:22px;text-align:center;font-weight:600}
+.cw-rm{color:#6B5A4E;font-size:13px;text-decoration:underline}
+.cw-sum{display:grid;gap:6px;font-size:15px}.cw-sum div{display:flex;justify-content:space-between}
+.cw-sum .off{color:#8C6544}.cw-sum .tot{font-size:19px;font-weight:600;margin-top:4px}
+.cw-note{color:#6B5A4E;font-size:14px;margin-top:8px}
+.cw-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 24px;border-radius:99px;background:#2E2521;color:#FAF4EC;font-weight:600;font-size:16px;text-decoration:none;transition:transform .15s,opacity .15s}
+.cw-btn:active{transform:scale(.98)}
+.cw-pf .cw-btn{width:100%;margin-top:12px}
+.cw-empty{text-align:center;color:#6B5A4E;padding:40px 0}
+.cw-grid{display:grid;grid-template-columns:repeat(var(--n,3),minmax(150px,1fr));gap:12px;overflow-x:auto}
+.cw-col{background:#FFFCF7;border-radius:18px;padding:10px;text-align:center}
+.cw-col img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px}
+.cw-col .fig{aspect-ratio:1/1.05;margin-top:6px}
+.cw-col b{display:block;margin-top:6px}
+.cw-col .cw-btn{min-height:40px;padding:0 14px;font-size:14px;margin-top:8px;width:100%}
+.cw-col .cw-rm{display:inline-block;margin-top:8px}
+.cw-pill{position:fixed;z-index:60;bottom:calc(var(--pill-bottom) + env(safe-area-inset-bottom));left:18px;display:flex;align-items:center;gap:8px;background:#2E2521;color:#FAF4EC;border-radius:99px;padding:8px 16px 8px 8px;box-shadow:0 12px 30px rgba(0,0,0,.18);font-size:14.5px;font-family:"IBM Plex Sans Arabic",sans-serif}
+.cw-pill .mini{display:flex}.cw-pill .mini img{width:30px;height:30px;border-radius:50%;object-fit:cover;border:2px solid #2E2521;margin-inline-start:-10px}
+.cw-pill .mini img:first-child{margin-inline-start:0}
+.cw-toast{position:fixed;z-index:90;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translate(-50%,-14px);background:#2E2521;color:#FAF4EC;border-radius:14px;padding:12px 18px;font-size:14.5px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:min(92vw,460px);text-align:center;font-family:"IBM Plex Sans Arabic",sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.15)}
+.cw-toast.on{opacity:1;transform:translate(-50%,0)}
+
+body{background:var(--bg);color:var(--ink)}
+.top{max-width:1180px;margin:auto;padding:30px 18px 6px;text-align:center}
+.back{display:inline-block;color:var(--brown);font-weight:600;text-decoration:none;font-size:14px;margin-bottom:14px}
+.top img{width:64px;margin:auto}
+.top .q{font-family:Quicksand,sans-serif;font-size:22px;margin-top:4px}
+.top .en{display:block;font-family:Jost,sans-serif;letter-spacing:.28em;font-size:12px;color:var(--brown);margin-top:16px;direction:ltr}
+.top h1{font-size:clamp(30px,8vw,50px);margin-top:8px}
+.top p{color:var(--mute);margin:8px auto 0;max-width:560px}
+.dl{display:inline-flex;align-items:center;gap:8px;margin-top:16px;min-height:44px;padding:0 20px;border-radius:99px;background:var(--ink);color:var(--bg);font-weight:600;text-decoration:none}
+.dl svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.g{max-width:1180px;margin:auto;padding:22px 14px 50px;display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.c{position:relative;background:var(--card);border-radius:22px;padding:14px 10px 16px;text-align:center;box-shadow:0 10px 28px rgba(46,37,33,.07);display:flex;flex-direction:column;align-items:center}
+.c .n{position:absolute;top:12px;inset-inline-start:14px;font-family:Jost,sans-serif;font-size:14px;color:var(--brown)}
+.c .nw{position:absolute;top:10px;inset-inline-end:10px;font-size:11.5px;font-weight:600;background:var(--kraft);border-radius:99px;padding:1px 9px}
+.c img{width:78%;aspect-ratio:660/1030;margin-top:10px}
+.c b{font-size:17px;margin-top:8px}
+.c .e{font-family:Jost,sans-serif;font-size:10px;letter-spacing:.2em;color:var(--brown);direction:ltr;margin-top:2px}
+.c p{color:var(--mute);font-size:13px;line-height:1.5;margin-top:6px;flex:1}
+.c .t{display:inline-block;margin-top:8px;font-size:11.5px;border:1px solid var(--kraft);border-radius:99px;padding:1px 10px}
+footer{text-align:center;color:var(--mute);font-size:13px;padding:0 18px 40px}
+@media (min-width:900px){.g{grid-template-columns:repeat(6,1fr);gap:16px}.c img{width:86%}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="back" href="../">→ كل التصاميم</a>
+  <img src="../img/mark.webp" alt=""><div class="q">cloudy wool</div>
+  <span class="en">ONE CLOUD, ENDLESS STYLES · 11 WAYS</span>
+  <h1>طرق لبس الشال</h1>
+  <p>١١ طريقة بقطعة وحدة. الرسومات المعلّمة «جديد» مرسومة من فيديو طرق اللبس، بنفس أسلوب رسومات الموقع.</p>
+  <a class="dl" href="cloudywool-11-ways.zip" download="Cloudy Wool - 11 ways drawings.zip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>تنزيل الرسومات (SVG)</a>
+</header>
+<main class="g">
+<article class="c"><span class="n">١</span><img src="../img/way-scarf.svg" alt="لفّة كلاسيك" loading="lazy" decoding="async"><b>لفّة كلاسيك</b><span class="e">CLASSIC WRAP</span><p>حول الرقبة والطرفين قدام</p><span class="t">بدون أزرار</span></article>
+<article class="c"><span class="n">٢</span><span class="nw">جديد</span><img src="../img/way-shawl.svg" alt="شال على الكتوف" loading="lazy" decoding="async"><b>شال على الكتوف</b><span class="e">OPEN SHAWL</span><p>مفرود على الكتوف ومفتوح</p><span class="t">بدون أزرار</span></article>
+<article class="c"><span class="n">٣</span><span class="nw">جديد</span><img src="../img/way-throw.svg" alt="لفّة مع طرف للخلف" loading="lazy" decoding="async"><b>لفّة مع طرف للخلف</b><span class="e">OVER-THE-SHOULDER</span><p>لفّة، وطرف واحد يرجع فوق الكتف</p><span class="t">بدون أزرار</span></article>
+<article class="c"><span class="n">٤</span><span class="nw">جديد</span><img src="../img/way-infinity.svg" alt="لفّة دائرية" loading="lazy" decoding="async"><b>لفّة دائرية</b><span class="e">INFINITY LOOP</span><p>الطرفين متصلين بأزرار الزوايا ويلتف مرتين</p><span class="t">أزرار الزوايا</span></article>
+<article class="c"><span class="n">٥</span><span class="nw">جديد</span><img src="../img/way-cross.svg" alt="متقاطع على الصدر" loading="lazy" decoding="async"><b>متقاطع على الصدر</b><span class="e">CROSS-FRONT</span><p>الطرفين يتقاطعون قدام ويتثبتون</p><span class="t">بدون أزرار / زر أمامي</span></article>
+<article class="c"><span class="n">٦</span><span class="nw">جديد</span><img src="../img/way-poncho.svg" alt="بونشو" loading="lazy" decoding="async"><b>بونشو</b><span class="e">PONCHO</span><p>مطوي ومقفول قدام، بدون أكمام</p><span class="t">زر أمامي</span></article>
+<article class="c"><span class="n">٧</span><img src="../img/way-cape.svg" alt="كاب مفتوح" loading="lazy" decoding="async"><b>كاب مفتوح</b><span class="e">OPEN CAPE</span><p>الأكمام مسكّرة والقدام مفتوح</p><span class="t">أزرار الأكمام</span></article>
+<article class="c"><span class="n">٨</span><img src="../img/way-closed.svg" alt="كاب مقفول" loading="lazy" decoding="async"><b>كاب مقفول</b><span class="e">CLOSED CAPE</span><p>الأكمام مسكّرة والقدام مقفول</p><span class="t">أكمام + زر أمامي</span></article>
+<article class="c"><span class="n">٩</span><img src="../img/way-hood.svg" alt="كاب بقبعة" loading="lazy" decoding="async"><b>كاب بقبعة</b><span class="e">HOODED CAPE</span><p>الطرف العلوي يصير قبعة</p><span class="t">أكمام + زر الظهر</span></article>
+<article class="c"><span class="n">١٠</span><span class="nw">جديد</span><img src="../img/way-headwrap.svg" alt="لثمة / غطاء راس" loading="lazy" decoding="async"><b>لثمة / غطاء راس</b><span class="e">HEAD WRAP</span><p>فوق الراس وحول الرقبة</p><span class="t">بدون أزرار</span></article>
+<article class="c"><span class="n">١١</span><span class="nw">جديد</span><img src="../img/way-shrug.svg" alt="كاب قصير" loading="lazy" decoding="async"><b>كاب قصير</b><span class="e">SHORT CAPE</span><p>الأكمام مسكّرة والشال مطوي قصير</p><span class="t">أزرار الأكمام</span></article>
+</main>
+<footer>cloudy wool · رسومات طرق اللبس</footer>
+</body>
+</html>

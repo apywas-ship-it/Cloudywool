@@ -102,6 +102,15 @@ body{background:var(--bg);color:var(--ink)}
 .body p{color:var(--mute);font-size:14.5px;flex:1}
 .go{margin-top:8px;display:inline-flex;align-items:center;justify-content:center;min-height:46px;border-radius:99px;background:var(--ink);color:var(--bg);font-weight:600}
 footer{text-align:center;color:var(--mute);font-size:13px;padding:0 18px 40px}
+.wl{display:flex;align-items:center;gap:14px;max-width:1144px;margin:14px max(18px,calc((100% - 1144px)/2)) 0;background:var(--card);border-radius:24px;padding:12px 18px;text-decoration:none;color:var(--ink);box-shadow:0 12px 34px rgba(46,37,33,.08);transition:transform .2s,box-shadow .2s}
+.wl:hover{transform:translateY(-3px);box-shadow:0 18px 44px rgba(46,37,33,.14)}
+.wl:focus-visible{outline:3px solid var(--brown);outline-offset:3px}
+.wl .f{display:flex;flex:none;padding-inline-start:10px}
+.wl .f img{width:36px;aspect-ratio:660/1030;margin-inline-start:-10px}
+.wl .t{display:flex;flex-direction:column;flex:1;min-width:0}
+.wl .t b{font-size:17px}.wl .t small{color:var(--mute);font-size:13.5px}
+.wl .a{font-size:22px;color:var(--brown)}
+@media (min-width:700px){.wl .f img{width:48px}.wl .t b{font-size:20px}}
 </style>
 </head>
 <body>
@@ -111,6 +120,7 @@ footer{text-align:center;color:var(--mute);font-size:13px;padding:0 18px 40px}
   <h1>١٦ تصميم للمتجر</h1>
   <p>كل تصميم صفحة كاملة تشتغل على الجوال والكمبيوتر: اختيار اللون، السلة، وعرض القطعتين. فوق كل صفحة أزرار للتنقل بين التصاميم.</p><p class="hl">الأحدث: ٥ج · وقبلها ٥ب، ٧ب، ٨ إلى ١٣</p>
 </header>
+<a class="wl" href="ways/"><span class="f"><img src="img/way-shawl.svg" alt=""><img src="img/way-hood.svg" alt=""><img src="img/way-poncho.svg" alt=""><img src="img/way-headwrap.svg" alt=""></span><span class="t"><b>رسومات طرق اللبس</b><small>١١ طريقة · ٧ رسومات جديدة من الفيديو</small></span><span class="a" aria-hidden="true">←</span></a>
 <main class="grid">
   <a class="card" href="v1/"><div class="shot"><img src="thumbs/v1.jpg" alt="" loading="lazy"><span class="no">١</span></div><div class="body"><b>الكلاسيكي</b><p>متجر بأقسام: واجهة، اختيار اللون، الطرق، العروض، التفاصيل، وصفحة منتج.</p><span class="go">فتح التصميم</span></div></a>
   <a class="card" href="v2/"><div class="shot"><img src="thumbs/v2.jpg" alt="" loading="lazy"><span class="no">٢</span><span class="new">فكرتك</span></div><div class="body"><b>صفحة الشراء</b><p>صفحة وحدة مثل صفحة إتمام الشراء: صورة لكل طريقة، وتحريك صف اللون والنقشة.</p><span class="go">فتح التصميم</span></div></a>
