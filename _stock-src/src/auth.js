@@ -62,7 +62,7 @@ export function viewSignUp(root) {
     <input id="up-name" name="name" autocomplete="name" maxlength="40">
     <label for="up-email">البريد</label>
     <input id="up-email" name="email" type="email" dir="ltr" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false">
-    <label for="up-pw">كلمة المرور <small>(٨ أحرف أو أكثر)</small></label>
+    <label for="up-pw">كلمة المرور <small>(8 أحرف أو أكثر)</small></label>
     <input id="up-pw" name="pw" type="password" dir="ltr" autocomplete="new-password">
     <label for="up-pw2">تأكيد كلمة المرور</label>
     <input id="up-pw2" name="pw2" type="password" dir="ltr" autocomplete="new-password">
@@ -77,7 +77,7 @@ export function viewSignUp(root) {
     const pw = f.pw.value, pw2 = f.pw2.value;
     if (!name) return showErr(f, 'الاسم مطلوب.');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showErr(f, 'البريد غير صحيح.');
-    if (pw.length < 8) return showErr(f, 'كلمة المرور قصيرة: ٨ أحرف أو أكثر.');
+    if (pw.length < 8) return showErr(f, 'كلمة المرور قصيرة: 8 أحرف أو أكثر.');
     if (pw !== pw2) return showErr(f, 'كلمتا المرور غير متطابقتين.');
     showErr(f, '');
     busy($('button[type=submit]', f), async () => {

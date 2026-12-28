@@ -8,10 +8,30 @@ export const GIFTS = 'عينات وهدايا';
 export const WASTE = 'هدر';
 export const USED = 'مستخدم';
 export const TO_FIX = 'يحتاج إصلاح';
+export const RAW = 'خام';
 
 // Place names stay as stored; some are shown with a clearer word.
 const PLACE_AR = { 'هدر': 'تالف' };
 export const placeAr = (p) => PLACE_AR[p] || p;
+
+// Places every setup has, added to the stored list when missing (name, kind, and the place it follows).
+const BUILT_IN = [[TO_FIX, 'stock', 'التصوير'], [RAW, 'stock', TO_FIX]];
+export function placesOf(cfg) {
+  const out = [...(cfg?.places || [])];
+  for (const [name, kind, afterName] of BUILT_IN) {
+    if (out.some((p) => p.name === name)) continue;
+    const i = out.findIndex((p) => p.name === afterName);
+    out.splice(i >= 0 ? i + 1 : out.length, 0, { name, kind });
+  }
+  return out;
+}
+
+// Names shown for the team, by email (the profile name can be changed by anyone, so it isn't used).
+const NAMES = {
+  'apywas@gmail.com': 'عبدالرحمن', '97xmohmans@gmail.com': 'محمد', 'reem.20.st@gmail.com': 'ريم', 'nouraalhuthaily@gmail.com': 'نورة',
+};
+export const nameOf = (r) => (r && (r.src === 'import' || r.byName === 'من ملف الإكسل') ? 'من ملف الإكسل' : NAMES[String(r?.by || '').toLowerCase()] || r?.by || '');
+export const nameOfEmail = (e) => NAMES[String(e || '').toLowerCase()] || e || '';
 
 export const ITEM_AR = {
   'Scarf': 'شالات (شراء)',

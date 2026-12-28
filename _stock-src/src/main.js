@@ -1,6 +1,6 @@
 // Entry: decides which screen to show from the sign-in state.
 import { onAuthStateChanged, signOut, reload } from 'firebase/auth';
-import { auth } from './fb.js';
+import { auth, EMU } from './fb.js';
 import { $, esc } from './ui.js';
 import { viewSignIn, viewSignUp, viewForgot, viewVerify } from './auth.js';
 import { startApp, stopApp } from './app.js';
@@ -49,3 +49,8 @@ document.addEventListener('cw-auth-refresh', () => { current = null; route(); })
 // Exposed for the sign-out buttons inside the app.
 export const logout = () => signOut(auth);
 export { esc };
+
+// Keeps the app's own files on the phone, so it opens with no signal (the data has its own copy).
+if ('serviceWorker' in navigator && !EMU) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch((e) => console.error('sw', e)));
+}

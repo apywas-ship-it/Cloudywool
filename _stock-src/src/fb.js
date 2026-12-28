@@ -1,7 +1,7 @@
 // Firebase setup. The config is public by design; access is controlled by the
 // Firestore security rules (allowed emails + roles).
 import { initializeApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator } from 'firebase/auth';
+import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, connectAuthEmulator } from 'firebase/auth';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
   connectFirestoreEmulator,
@@ -21,7 +21,8 @@ export const EMU = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) &&
   new URLSearchParams(location.search).has('emu');
 
 export const app = initializeApp(EMU ? { ...firebaseConfig, projectId: 'demo-cw' } : firebaseConfig);
-export const auth = getAuth(app);
+// Email and password only: no Google sign-in pop-ups, so no outside scripts are loaded.
+export const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
 auth.languageCode = 'ar';
 if (EMU) connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
 

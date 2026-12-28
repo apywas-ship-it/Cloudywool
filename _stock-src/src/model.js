@@ -3,10 +3,17 @@
 //  - stock = last count of a place + moves, sales and purchases recorded after that count
 //  - unit cost = everything paid for an item / quantity bought
 //  - scarf cost in sales and gifts = full cost of one scarf (BOM)
-import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, WASTE, USED } from './const.js';
+import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, WASTE, USED, TO_FIX, RAW, placesOf } from './const.js';
 
 const live = (arr) => (arr || []).filter((r) => r && !r.del);
-const ord = (r) => [String(r.date || ''), Number(r.atMs || 0)];
+const DATE_RE = /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+export const goodDate = (d) => typeof d === 'string' && DATE_RE.test(d);
+// Order of records on the same date: the time the record was made on the phone (t), else the server time.
+const ord = (r) => [String(r.date || ''), Number(r.t || r.atMs || 0)];
+// A move holds one item (older records) or several lines of item and quantity.
+export const moveLines = (m) => (Array.isArray(m.lines) ? m.lines : [{ item: m.item, qty: m.qty }])
+  .map((l) => ({ item: l.item, qty: Number(l.qty) || 0 })).filter((l) => l.item && l.qty);
+export const moveQty = (m) => moveLines(m).reduce((a, l) => a + l.qty, 0);
 const after = (r, c) => {
   if (!c) return true;
   const [d1, t1] = ord(r), [d2, t2] = ord(c);
@@ -21,10 +28,10 @@ const add = (obj, k1, k2, n) => {
 export const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 export function stockPlaces(cfg) {
-  return (cfg?.places || []).filter((p) => p.kind === 'stock').map((p) => p.name);
+  return placesOf(cfg).filter((p) => p.kind === 'stock').map((p) => p.name);
 }
 export function outPlaces(cfg) {
-  return (cfg?.places || []).filter((p) => p.kind !== 'stock').map((p) => p.name);
+  return placesOf(cfg).filter((p) => p.kind !== 'stock').map((p) => p.name);
 }
 export function kindOf(cfg, item) {
   if (item === ALL_COLOURS || (cfg?.colours || []).includes(item)) return 'scarf';
@@ -49,6 +56,7 @@ export const saleQty = (s) => (s.lines || []).reduce((a, l) => a + (Number(l.qty
 export function latestCounts(counts) {
   const last = {};
   for (const c of live(counts)) {
+    if (!goodDate(c.date)) continue; // a broken date must not freeze a place
     const k = c.kind + '|' + c.place;
     if (!last[k] || after(c, last[k])) last[k] = c;
   }
@@ -64,19 +72,22 @@ export function computeStock({ cfg, moves, sales, counts }) {
     for (const p of places) {
       on[kind][p] = {};
       const c = last[kind + '|' + p];
-      if (c) for (const [item, n] of Object.entries(c.lines || {})) if (n) on[kind][p][item] = Number(n);
+      if (c) for (const [item, n] of Object.entries(c.lines || {})) if (Number.isFinite(Number(n)) && Number(n)) on[kind][p][item] = Number(n);
     }
   }
   const flows = { scarf: {}, supply: {}, pack: {} }; // all time, to places that are not stock
   const counted = (kind, place, r) => isStock.has(place) && after(r, last[kind + '|' + place]);
 
   for (const m of live(moves)) {
-    const kind = m.kind, q = Number(m.qty) || 0;
-    if (!on[kind] || !q) continue;
-    if (counted(kind, m.to, m)) add(on[kind], m.to, m.item, q);
-    if (counted(kind, m.from, m)) add(on[kind], m.from, m.item, -q);
-    if (!isStock.has(m.to)) add(flows[kind], m.to, m.item, q);
-    if (!isStock.has(m.from)) add(flows[kind], m.from, m.item, -q);
+    const kind = m.kind;
+    if (!on[kind]) continue;
+    const inTo = counted(kind, m.to, m), inFrom = counted(kind, m.from, m);
+    for (const { item, qty: q } of moveLines(m)) {
+      if (inTo) add(on[kind], m.to, item, q);
+      if (inFrom) add(on[kind], m.from, item, -q);
+      if (!isStock.has(m.to)) add(flows[kind], m.to, item, q);
+      if (!isStock.has(m.from)) add(flows[kind], m.from, item, -q);
+    }
   }
   for (const s of live(sales)) {
     const place = s.place || MAIN;
@@ -90,7 +101,43 @@ export function computeStock({ cfg, moves, sales, counts }) {
       add(flows.pack, 'مباع', item, Number(n));
     }
   }
+  // Scarves still counted as «كل الألوان» at a place cover colours taken out of it one by one.
+  for (const p of places) {
+    const at = on.scarf[p];
+    for (const [item, n] of Object.entries(at)) {
+      if (item === ALL_COLOURS || n >= 0 || !(at[ALL_COLOURS] > 0)) continue;
+      const t = Math.min(-n, at[ALL_COLOURS]);
+      at[item] = n + t; at[ALL_COLOURS] -= t;
+    }
+    for (const k of Object.keys(at)) if (at[k] === 0) delete at[k];
+  }
   return { on, flows, last, places };
+}
+
+// How many of an item a place can give: its own count, plus unsplit scarves for a colour.
+export function available(stock, kind, place, item) {
+  const at = stock.on[kind]?.[place];
+  if (!at) return null; // not a stock place: no limit
+  const own = Math.max(0, at[item] || 0);
+  return kind === 'scarf' && item !== ALL_COLOURS ? own + Math.max(0, at[ALL_COLOURS] || 0) : own;
+}
+// Lines that ask for more than a place holds (colours share the place's unsplit scarves).
+export function shortfalls(stock, kind, place, lines) {
+  const at = stock.on[kind]?.[place];
+  if (!at) return [];
+  const want = {};
+  for (const l of lines) want[l.item] = (want[l.item] || 0) + (Number(l.qty) || 0);
+  let pool = kind === 'scarf' ? Math.max(0, at[ALL_COLOURS] || 0) - (want[ALL_COLOURS] || 0) : 0;
+  const out = [];
+  if (kind === 'scarf' && pool < 0) { out.push({ item: ALL_COLOURS, want: want[ALL_COLOURS], have: Math.max(0, at[ALL_COLOURS] || 0) }); pool = 0; }
+  for (const [item, q] of Object.entries(want)) {
+    if (kind === 'scarf' && item === ALL_COLOURS) continue;
+    const own = Math.max(0, at[item] || 0);
+    let short = q - own;
+    if (short > 0 && kind === 'scarf') { const t = Math.min(short, pool); pool -= t; short -= t; }
+    if (short > 0) out.push({ item, want: q, have: q - short });
+  }
+  return out;
 }
 
 // Totals per item across stock places, and per place.
@@ -190,7 +237,7 @@ export function pnl({ cfg, money, purchases, sales, moves, stock, from, to }) {
   for (const m of M) {
     if (m.kind !== 'pack') continue;
     const n = (m.to === USED ? 1 : 0) - (m.from === USED ? 1 : 0);
-    if (n) r.packUsed += n * Number(m.qty) * (cm.u[m.item] || 0);
+    if (n) for (const l of moveLines(m)) r.packUsed += n * l.qty * (cm.u[l.item] || 0);
   }
   r.costOfSales = r.scarfCost + r.packUsed + r.fees + r.ship;
   r.gross = r.revenue - r.costOfSales;
@@ -203,7 +250,7 @@ export function pnl({ cfg, money, purchases, sales, moves, stock, from, to }) {
   let gifts = 0, rawGifts = 0, waste = 0;
   for (const m of M) {
     if (m.kind !== 'scarf') continue;
-    const q = Number(m.qty) || 0;
+    const q = moveQty(m);
     const g = (m.to === GIFTS ? q : 0) - (m.from === GIFTS ? q : 0);
     gifts += g; if (m.raw) rawGifts += g;
     waste += (m.to === WASTE ? q : 0) - (m.from === WASTE ? q : 0);
@@ -221,27 +268,35 @@ export function pnl({ cfg, money, purchases, sales, moves, stock, from, to }) {
   return r;
 }
 
+// Finished scarves (store, photo shoot, to fix) are worth their full cost; raw ones and those at a tailor, the scarf price.
+export const FINISHED = [MAIN, 'التصوير', TO_FIX];
 export function stockValue(cm, stock) {
-  let scarves = 0, value = 0;
+  let scarves = 0, finished = 0, value = 0;
   const parts = { scarf: 0, supply: 0, pack: 0 };
   for (const [kind, places] of Object.entries(stock.on)) {
-    for (const items of Object.values(places)) {
+    for (const [place, items] of Object.entries(places)) {
       for (const [item, n] of Object.entries(items)) {
-        const unit = kind === 'scarf' ? cm.scarf : cm.u[item] || 0;
+        const full = kind === 'scarf' && FINISHED.includes(place);
+        const unit = kind === 'scarf' ? (full ? cm.bom : cm.scarf) : cm.u[item] || 0;
         parts[kind] += n * unit;
-        if (kind === 'scarf') scarves += n;
+        if (kind === 'scarf') { scarves += n; if (full) finished += n; }
       }
     }
   }
   value = parts.scarf + parts.supply + parts.pack;
-  return { value, parts, scarves };
+  return { value, parts, scarves, finished };
 }
 
-export function breakEven(money, cm, allTimeCashLeft) {
+// Scarves still to sell to get back everything spent. Profit per scarf = price, less the card fee,
+// the full scarf cost, a one-scarf box and the box extras. At the set price and at the real average price.
+export function breakEven(money, cm, allTimeCashLeft, sales) {
+  const per = (price) => price * (1 - cm.cardFee) - cm.bom - (cm.u['One-scarf box'] || 0) - cm.extrasPerBox;
+  const need = (pp) => (allTimeCashLeft >= 0 ? 0 : pp > 0 ? Math.ceil(-allTimeCashLeft / pp - 1e-9) : null);
   const price = Number(money?.breakEven) || 0;
-  const perPiece = price - cm.bom - (cm.u['One-scarf box'] || 0) - cm.extrasPerBox;
-  const pieces = allTimeCashLeft >= 0 ? 0 : perPiece > 0 ? Math.ceil(-allTimeCashLeft / perPiece - 1e-9) : null;
-  return { price, perPiece, pieces };
+  let rev = 0, q = 0;
+  for (const s of live(sales)) { const n = saleQty(s), p = Number(s.price) || 0; if (n > 0 && p > 0) { rev += p; q += n; } }
+  const real = q ? rev / q : null;
+  return { price, perPiece: per(price), pieces: need(per(price)), real, realPerPiece: real === null ? null : per(real), realPieces: real === null ? null : need(per(real)) };
 }
 
 export function balances(money, purchases, bank) {
@@ -267,7 +322,7 @@ export function scarfTrail(purchases, moves, sales, stock) {
   let gifts = 0, waste = 0;
   for (const m of live(moves)) {
     if (m.kind !== 'scarf') continue;
-    const q = Number(m.qty) || 0;
+    const q = moveQty(m);
     if (m.src !== 'purchase') returned += (m.to === SUPPLIER ? q : 0) - (m.from === SUPPLIER ? q : 0);
     gifts += (m.to === GIFTS ? q : 0) - (m.from === GIFTS ? q : 0);
     waste += (m.to === WASTE ? q : 0) - (m.from === WASTE ? q : 0);
@@ -301,7 +356,7 @@ export function sewingUse(cfg, stock, service, qty) {
 
 export function months(...lists) {
   const set = new Set();
-  for (const l of lists) for (const r of live(l)) if (r.date) set.add(r.date.slice(0, 7));
+  for (const l of lists) for (const r of live(l)) if (goodDate(r.date)) set.add(r.date.slice(0, 7));
   return Array.from(set).sort().reverse();
 }
 export function monthRange(ym) {

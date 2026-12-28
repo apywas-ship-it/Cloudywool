@@ -1,7 +1,7 @@
 // Stock screen: scarves by colour and place, supplies, packaging.
 import { S, isPartner } from './data.js';
 import * as M from './model.js';
-import { esc, fmtN, fmtDate, fmtSAR } from './ui.js';
+import { esc, fmtN, fmtDate, fmtSAR, bdi } from './ui.js';
 import { ALL_COLOURS, MAIN, TO_FIX, WASTE, itemAr, placeAr, swatch, sortColours, baseOf } from './const.js';
 
 let tab = 'scarf';
@@ -26,17 +26,20 @@ export function viewStock(main) {
   const lastCount = lastDates.sort((a, b) => (a.date < b.date ? 1 : -1))[0];
   const opening = Object.values(stock.last).find((c) => c.kind === tab && c.opening);
 
+  // ready to sell = what the main store holds; everything else is away, raw or waiting for a fix
+  const ready = ts.byPlace[MAIN] || 0;
+  const others = Object.entries(ts.byPlace).filter(([p, n]) => n && p !== MAIN);
   main.innerHTML = `
   <section class="hero card">
-    <div class="hero-num"><b>${fmtN(ts.all)}</b><span>شال في كل الأماكن</span></div>
-    <div class="chips">${Object.entries(ts.byPlace).filter(([, n]) => n).map(([p, n]) => `<span class="chip"><i>${esc(placeAr(p))}</i> ${fmtN(n)}</span>`).join('') || '<span class="muted">لا يوجد</span>'}</div>
+    <div class="hero-num"><b>${fmtN(ready)}</b><span>جاهز في المخزن</span></div>
+    <div class="chips"><span class="chip"><i>المجموع</i> ${bdi(fmtN(ts.all))}</span>${others.map(([p, n]) => `<span class="chip"><i>${esc(placeAr(p))}</i> ${bdi(fmtN(n))}</span>`).join('')}</div>
     ${value ? `<div class="hero-val">قيمة المخزون بالتكلفة: <b>${fmtSAR(Math.round(value.value))}</b></div>` : ''}
   </section>
-  ${neg.length ? `<div class="note bad">إعادة جرد: ${neg.slice(0, 4).map((a) => `${esc(a.kind === 'scarf' ? a.item : itemAr(a.item))} في ${esc(a.place)} (${fmtN(a.n)})`).join('، ')}${neg.length > 4 ? '…' : ''}</div>` : ''}
-  ${low.length ? `<div class="note warn">قارب على النفاد: ${low.map((a) => `${esc(itemAr(a.item))} (${fmtN(a.n)})`).join('، ')}</div>` : ''}
+  ${neg.length ? `<div class="note bad">رصيد سالب: ${neg.slice(0, 4).map((a) => `${esc(a.kind === 'scarf' ? a.item : itemAr(a.item))} في ${esc(placeAr(a.place))} (${bdi(fmtN(a.n))})`).join('، ')}${neg.length > 4 ? '…' : ''}. يلزم تصحيح الحركة أو جرد المكان.</div>` : ''}
+  ${low.length ? `<div class="note warn">قارب على النفاد: ${low.map((a) => `${esc(itemAr(a.item))} (${bdi(fmtN(a.n))})`).join('، ')}</div>` : ''}
   <div class="seg" role="tablist">${seg}</div>
   ${body}
-  <p class="foot muted">${lastCount ? `آخر جرد: ${fmtDate(lastCount.date)} (${esc(lastCount.place)})` : opening ? `الرصيد الافتتاحي من ملف الإكسل: ${fmtDate(opening.date)}` : ''}</p>`;
+  <p class="foot muted">${lastCount ? `آخر جرد: ${fmtDate(lastCount.date)} (${esc(placeAr(lastCount.place))})` : opening ? `الرصيد الافتتاحي من ملف الإكسل: ${fmtDate(opening.date)}` : ''}</p>`;
 
   main.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; viewStock(main); }));
   main.querySelector('#show-empty')?.addEventListener('change', (e) => { showEmpty = e.target.checked; viewStock(main); });

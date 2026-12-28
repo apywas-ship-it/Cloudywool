@@ -1,55 +1,161 @@
 // Forms: sale, move, count, purchase, bank entry. New records and edits.
-import { S, isPartner, addRec, editRec, newId } from './data.js';
+import { S, isPartner, addRec, editRec, newId, removeField } from './data.js';
 import * as M from './model.js';
-import { $, $$, esc, fmtN, fmtSAR, today, num, toast, errText } from './ui.js';
-import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, SEW_SINK, TO_FIX, itemAr, typeAr, payerAr, placeAr, swatch, sortColours } from './const.js';
+import { $, $$, esc, fmtN, fmtSAR, today, maxDate, isDate, num, toast, bdi } from './ui.js';
+import { go } from './nav.js';
+import {
+  ALL_COLOURS, MAIN, SUPPLIER, GIFTS, SEW_SINK, TO_FIX, RAW, WASTE, itemAr, typeAr, payerAr, placeAr, swatch, sortColours, placesOf,
+} from './const.js';
 
-const go = (h) => { location.hash = h; };
 const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(label ?? v)}</option>`;
-const placesOf = (cfg, all = false) => (cfg.places || []).filter((p) => all || !p.system).map((p) => p.name);
-const stockNow = (exclude) => M.computeStock({
+// Places offered in the forms: not the system ones; the helper doesn't take stock from the supplier.
+const formPlaces = (cfg) => placesOf(cfg).filter((p) => !p.system && (isPartner() || p.name !== SUPPLIER)).map((p) => p.name);
+const isStockPlace = (cfg, p) => placesOf(cfg).find((x) => x.name === p)?.kind === 'stock';
+const stockWithout = ({ moveId, saleId, countId, pid } = {}) => M.computeStock({
   cfg: S.cfg,
-  moves: exclude ? S.moves.filter(exclude) : S.moves,
-  sales: S.sales, counts: S.counts,
+  moves: S.moves.filter((m) => m.id !== moveId && (!pid || m.pid !== pid)),
+  sales: saleId ? S.sales.filter((s) => s.id !== saleId) : S.sales,
+  counts: countId ? S.counts.filter((c) => c.id !== countId) : S.counts,
 });
-function done(res, msg, back) {
+// After a save: a short message with a link to change what was just saved, then the next screen.
+function done(res, msg, back, editHref) {
   const offline = !navigator.onLine;
-  toast(offline ? msg + ' · يُرسل عند الاتصال' : msg, 'ok');
-  res.done.catch((e) => toast('لم يُحفظ: ' + errText(e), 'bad'));
+  toast(offline ? msg + ' · يُرسل عند الاتصال' : msg, 'ok', editHref ? { label: 'تعديل', href: editHref } : null);
   go(back || '#history');
 }
 function head(title, back = '#stock') {
-  return `<div class="formhead"><a class="back" href="${back}" aria-label="رجوع">→</a><h1>${esc(title)}</h1></div>`;
+  return `<div class="formhead"><a class="back" href="${esc(back)}" aria-label="رجوع">→</a><h1>${esc(title)}</h1></div>`;
 }
 function seg(name, options, value) {
-  return `<div class="seg small" role="radiogroup">${options.map(([v, l]) => `<label><input type="radio" name="${name}" value="${esc(v)}" ${v === value ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>`;
+  return `<div class="seg small" role="radiogroup">${options.map(([v, l]) => `<label><input type="radio" name="${esc(name)}" value="${esc(v)}" ${v === value ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>`;
 }
-const qtyInput = (name, v, attrs = '') => `<input name="${name}" type="text" inputmode="numeric" dir="ltr" class="qty" value="${v ?? ''}" autocomplete="off" ${attrs}>`;
+const qtyInput = (name, v, attrs = '') => `<input name="${esc(name)}" type="text" inputmode="numeric" dir="ltr" class="qty" value="${esc(v ?? '')}" autocomplete="off" ${attrs}>`;
+const dateInput = (v) => `<input id="date" name="date" type="date" value="${esc(v)}" max="${maxDate()}">`;
 const intOk = (n) => Number.isFinite(n) && Number.isInteger(n) && n > 0;
+const dateOk = (v) => isDate(v) && v <= maxDate();
+const nameOf = (kind, k) => (kind === 'scarf' ? k : itemAr(k));
+function showErr(f, msg) {
+  const err = $('.err', f);
+  err.textContent = msg; err.hidden = false;
+  err.scrollIntoView({ block: 'center' });
+}
+
+// ---------------------------------------------------------------- colour / item picker
+// What a place holds, as tappable marks with counts; a tap adds one. The chosen lines sit above,
+// each with the full name, a stepper and what is available.
+function itemsFor(cfg, kind, stock, place) {
+  if (kind === 'scarf') {
+    const extra = Object.keys(stock.on.scarf[place] || {});
+    return sortColours([ALL_COLOURS, ...(cfg.colours || []), ...extra]);
+  }
+  const keys = (cfg.items || []).filter((i) => i.group === kind).map((i) => i.key);
+  for (const k of Object.keys(stock.on[kind]?.[place] || {})) if (!keys.includes(k)) keys.push(k);
+  return keys;
+}
+function pickerHtml({ cfg, kind, stock, place, lines, showAll, anyColour }) {
+  const at = stock.on[kind]?.[place];
+  const own = (k) => (at ? Math.max(0, at[k] || 0) : null);
+  const unsplit = kind === 'scarf' && at ? Math.max(0, at[ALL_COLOURS] || 0) : 0;
+  const all = itemsFor(cfg, kind, stock, place);
+  const chosen = new Set(lines.map((l) => l.item));
+  // a place that isn't counted (supplier, gifts…) or a return: every item can be picked
+  const open = !at || anyColour;
+  const inStock = all.filter((k) => (k === ALL_COLOURS ? unsplit > 0 : own(k) > 0) || chosen.has(k));
+  const list = open || showAll ? all.filter((k) => k !== ALL_COLOURS || unsplit > 0 || chosen.has(k) || open) : inStock;
+  const hidden = all.length - list.length;
+  const lineHtml = lines.map((l, i) => {
+    const have = M.available(stock, kind, place, l.item);
+    return `<div class="pline" data-li="${i}">
+      <div class="pl-top">${kind === 'scarf' ? swatch(l.item) : ''}<b>${esc(nameOf(kind, l.item))}</b><button type="button" class="x" data-rm="${i}" aria-label="حذف السطر">×</button></div>
+      <div class="pl-bot"><div class="stepper"><button type="button" data-d="-1" aria-label="أقل">−</button>${qtyInput('q' + i, l.qty, `data-k="qty" aria-label="العدد"`)}<button type="button" data-d="1" aria-label="أكثر">+</button></div>
+      ${have === null || anyColour ? '' : `<small class="avail ${Number(l.qty) > have ? 'warn' : ''}">المتوفر ${bdi(fmtN(have))}</small>`}</div>
+    </div>`;
+  }).join('');
+  const chips = list.map((k) => {
+    const n = k === ALL_COLOURS ? unsplit : own(k);
+    const q = lines.find((l) => l.item === k)?.qty;
+    return `<button type="button" class="pk ${q ? 'on' : ''} ${n === 0 && !open ? 'zero' : ''}" data-add="${esc(k)}">
+      ${kind === 'scarf' ? swatch(k) : ''}<span class="pk-n">${esc(nameOf(kind, k))}</span>${n !== null && !open ? `<span class="pk-c">${fmtN(n)}</span>` : ''}${q ? `<span class="pk-q">×${fmtN(Number(q) || 0)}</span>` : ''}</button>`;
+  }).join('');
+  const total = lines.reduce((a, l) => a + (Number(l.qty) || 0), 0);
+  return `
+    ${lines.length ? `<div class="plines">${lineHtml}</div><p class="ptotal">المجموع ${bdi(fmtN(total))}</p>` : `<p class="hint pick-hint">الضغط على ${kind === 'scarf' ? 'اللون' : 'الصنف'} يضيف واحداً، والضغط مرة ثانية يزيد.</p>`}
+    ${unsplit && !open ? `<p class="hint">${bdi(fmtN(unsplit))} بدون تفصيل ألوان في ${esc(placeAr(place))}: أي لون يُخصم منها.</p>` : ''}
+    <div class="pk-grid">${chips || `<p class="muted small">لا يوجد شيء في ${esc(placeAr(place))}.</p>`}</div>
+    ${!open && (hidden > 0 || showAll) ? `<button type="button" class="link" data-allt>${showAll ? 'إظهار المتوفر فقط' : `${kind === 'scarf' ? 'ألوان' : 'أصناف'} أخرى (${fmtN(hidden)})`}</button>` : ''}`;
+}
+// Shared clicks and typing for the picker; draw() redraws the form part that shows it.
+function pickerEvents(f, st, draw) {
+  f.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || !f.contains(b)) return;
+    if (b.dataset.add !== undefined) {
+      const k = b.dataset.add, l = st.lines.find((x) => x.item === k);
+      if (l) l.qty = (Number(l.qty) || 0) + 1; else st.lines.push({ item: k, qty: 1 });
+      draw(); return;
+    }
+    if (b.dataset.rm !== undefined) { st.lines.splice(+b.dataset.rm, 1); draw(); return; }
+    if (b.dataset.allt !== undefined) { st.showAll = !st.showAll; draw(); return; }
+    if (b.dataset.d && b.closest('.pline')) {
+      const i = +b.closest('.pline').dataset.li;
+      const q = (Number(st.lines[i].qty) || 0) + +b.dataset.d;
+      if (q <= 0) st.lines.splice(i, 1); else st.lines[i].qty = q;
+      draw();
+    }
+  });
+  f.addEventListener('input', (e) => {
+    const line = e.target.closest('.pline');
+    if (!line || e.target.dataset.k !== 'qty') return;
+    st.lines[+line.dataset.li].qty = num(e.target.value) || '';
+  });
+  f.addEventListener('change', (e) => { if (e.target.closest('.pline') && e.target.dataset.k === 'qty') draw(); });
+}
+// Lines that ask for more than the place holds. Partners may still save; the helper can't.
+function shortText(kind, place, short) {
+  return `العدد أكبر من المتوفر في ${placeAr(place)}: ` + short.map((s) => `${nameOf(kind, s.item)} (المتوفر ${fmtN(s.have)})`).join('، ') + '.';
+}
+function overrideBox(f, msg, onGo) {
+  showErr(f, msg);
+  if (!isPartner()) return;
+  let b = $('#force', f);
+  if (!b) {
+    b = document.createElement('button');
+    b.type = 'button'; b.id = 'force'; b.className = 'btn ghost danger'; b.textContent = 'حفظ رغم الفرق';
+    $('.err', f).after(b);
+  }
+  b.onclick = () => { b.remove(); onGo(); };
+}
+const cleanLines = (lines) => lines.map((l) => ({ item: l.item, qty: Number(l.qty) })).filter((l) => l.item);
 
 // ---------------------------------------------------------------- sale
 export function formSale(main, rec) {
   const cfg = S.cfg;
+  const last = (() => { try { return JSON.parse(localStorage.getItem('cw-last-sale') || '{}'); } catch (e) { return {}; } })();
+  const channels = cfg.channels || ['سلة', 'أوفلاين'];
   const st = rec ? {
-    date: rec.date, channel: rec.channel || 'سلة', lines: (rec.lines || []).map((l) => ({ colour: l.colour, qty: Math.abs(l.qty) })),
+    date: rec.date, channel: rec.channel || 'سلة', lines: (rec.lines || []).map((l) => ({ item: l.colour, qty: Math.abs(l.qty) })),
     ret: !!rec.ret || (rec.lines || []).some((l) => l.qty < 0), price: Math.abs(rec.price || 0), payment: rec.payment || '',
     shipping: rec.shipping || '', box: rec.box || '', tissue: rec.tissue || '', pack: { ...(rec.pack || {}) }, packEdited: true,
     orderNo: rec.orderNo || '', note: rec.note || '', place: rec.place || MAIN,
-  } : { date: today(), channel: 'سلة', lines: [{ colour: '', qty: 1 }], ret: false, price: '', payment: '', shipping: '', box: 'One-scarf box', tissue: '', pack: {}, packEdited: false, orderNo: '', note: '', place: MAIN, boxAuto: true };
-  const colours = sortColours([ALL_COLOURS, ...(cfg.colours || [])]);
+  } : {
+    date: today(), channel: channels.includes(last.channel) ? last.channel : channels[0], lines: [], ret: false, price: '', payment: last.payment || '',
+    shipping: '', box: 'One-scarf box', tissue: '', pack: {}, packEdited: false, orderNo: '', note: '', place: MAIN, boxAuto: true,
+  };
   const boxes = (cfg.items || []).filter((i) => i.group === 'pack' && /box/i.test(i.key));
   const tissues = (cfg.items || []).filter((i) => i.group === 'pack' && /Tissue/i.test(i.key));
   const packItems = (cfg.items || []).filter((i) => i.group === 'pack');
+  const stock = stockWithout({ saleId: rec?.id });
 
   main.innerHTML = `${head(rec ? 'تعديل بيع' : 'بيع', rec ? '#rec/sales/' + rec.id : '#stock')}
   <form class="card form" id="f" novalidate>
-    ${seg('channel', (cfg.channels || ['سلة', 'أوفلاين']).map((c) => [c, c]), st.channel)}
-    <div id="lines"></div>
-    <button type="button" class="btn ghost slim" id="addline">+ لون آخر</button>
+    ${seg('channel', channels.map((c) => [c, c]), st.channel)}
     <label class="check"><input type="checkbox" name="ret" ${st.ret ? 'checked' : ''}> مرتجع (يرجع للمخزون)</label>
+    <p class="note bad small" id="retnote" ${st.ret ? '' : 'hidden'}>هذا مرتجع: الشالات ترجع للمخزون والمبلغ يُسجَّل بالسالب.</p>
+    <label>الألوان</label>
+    <div id="pick"></div>
     <div class="grid2">
-      <div><label for="price">المبلغ المدفوع</label><input id="price" name="price" type="text" inputmode="decimal" dir="ltr" value="${st.price}" placeholder="ر.س"></div>
-      <div><label for="shipping">الشحن المدفوع <small>(اختياري)</small></label><input id="shipping" name="shipping" type="text" inputmode="decimal" dir="ltr" value="${st.shipping}" placeholder="0"></div>
+      <div><label for="price">المبلغ المدفوع</label><input id="price" name="price" type="text" inputmode="decimal" dir="ltr" value="${esc(st.price)}" placeholder="ر.س"></div>
+      <div><label for="shipping">الشحن المدفوع <small>(اختياري)</small></label><input id="shipping" name="shipping" type="text" inputmode="decimal" dir="ltr" value="${esc(st.shipping)}" placeholder="0"></div>
     </div>
     <label>الدفع</label>
     ${seg('payment', (cfg.payments || ['بطاقة', 'نقد', 'تحويل']).map((p) => [p, p]), st.payment)}
@@ -59,33 +165,21 @@ export function formSale(main, rec) {
     </div>
     <details class="pack" id="packbox"><summary>التغليف المخصوم من المخزون <span id="packsum"></span></summary><div id="packlist"></div></details>
     <div class="grid2">
-      <div><label for="date">التاريخ</label><input id="date" name="date" type="date" value="${st.date}" max="2099-12-31"></div>
-      <div><label for="place">يُخصم من</label><select id="place" name="place">${placesOf(cfg).filter((p) => cfg.places.find((x) => x.name === p).kind === 'stock').map((p) => opt(p, p, st.place)).join('')}</select></div>
+      <div><label for="date">التاريخ</label>${dateInput(st.date)}</div>
+      <div><label for="place">يُخصم من</label><select id="place" name="place">${M.stockPlaces(cfg).map((p) => opt(p, placeAr(p), st.place)).join('')}</select></div>
     </div>
-    <label for="orderNo">رقم الطلب <small>(اختياري)</small></label><input id="orderNo" name="orderNo" dir="ltr" value="${esc(st.orderNo)}">
+    <label for="orderNo">رقم الطلب <small id="ordhint">${st.channel === 'سلة' ? '(مطلوب لطلبات سلة)' : '(اختياري)'}</small></label><input id="orderNo" name="orderNo" dir="ltr" value="${esc(st.orderNo)}" maxlength="40">
     <label for="note">ملاحظة</label><input id="note" name="note" value="${esc(st.note)}" maxlength="200">
     <p class="err" role="alert" hidden></p>
     <button class="btn" type="submit">${rec ? 'حفظ التعديل' : 'حفظ البيع'}</button>
   </form>`;
   const f = $('#f', main);
-  const stock = stockNow();
 
-  function drawLines() {
-    $('#lines', f).innerHTML = st.lines.map((l, i) => {
-      const avail = stock.on.scarf[st.place]?.[l.colour];
-      return `<div class="line" data-i="${i}">
-        <label class="sr" for="c${i}">اللون</label>
-        <div class="line-row">
-          ${swatch(l.colour)}
-          <select id="c${i}" data-k="colour"><option value="">اختيار اللون</option>${colours.map((c) => opt(c, c, l.colour)).join('')}</select>
-          <div class="stepper"><button type="button" data-d="-1" aria-label="أقل">−</button>${qtyInput('q' + i, l.qty, 'data-k="qty" aria-label="العدد"')}<button type="button" data-d="1" aria-label="أكثر">+</button></div>
-          ${st.lines.length > 1 ? `<button type="button" class="x" data-rm="${i}" aria-label="حذف السطر">×</button>` : ''}
-        </div>
-        ${l.colour ? `<small class="avail ${avail > 0 ? '' : 'warn'}">المتوفر في ${esc(st.place)}: ${fmtN(avail || 0)}</small>` : ''}
-      </div>`;
-    }).join('');
-  }
   const totalQty = () => st.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0);
+  function drawPick() {
+    $('#pick', f).innerHTML = pickerHtml({ cfg, kind: 'scarf', stock, place: st.place, lines: st.lines, showAll: st.showAll, anyColour: st.ret });
+    drawPack();
+  }
   function autoBox() {
     if (!st.boxAuto || st.channel !== 'سلة') return;
     const q = totalQty();
@@ -95,160 +189,175 @@ export function formSale(main, rec) {
   function drawPack() {
     autoBox();
     if (!st.packEdited) st.pack = st.ret ? {} : M.salePack(cfg, { box: st.box, tissue: st.tissue, qty: totalQty() });
-    const keys = packItems.map((i) => i.key).filter((k) => st.pack[k] || (st.packOpen && true));
+    const keys = packItems.map((i) => i.key).filter((k) => st.pack[k] || st.packOpen);
     $('#packsum', f).textContent = Object.values(st.pack).reduce((a, n) => a + n, 0) ? '· ' + Object.entries(st.pack).filter(([, n]) => n).map(([k, n]) => `${itemAr(k)} ${n}`).join('، ') : '· لا شيء';
     $('#packlist', f).innerHTML = (keys.length ? keys : packItems.map((i) => i.key)).map((k) => `
       <div class="packrow"><span>${esc(itemAr(k))}</span>
         <div class="stepper"><button type="button" data-p="${esc(k)}" data-d="-1" aria-label="أقل">−</button><output>${fmtN(st.pack[k] || 0)}</output><button type="button" data-p="${esc(k)}" data-d="1" aria-label="أكثر">+</button></div></div>`).join('') +
-      `<button type="button" class="link" id="packall">${st.packOpen ? '' : 'إضافة صنف آخر'}</button>`;
+      (st.packOpen ? '' : '<button type="button" class="link" id="packall">إضافة صنف آخر</button>');
   }
-  drawLines(); drawPack();
+  drawPick();
+  pickerEvents(f, st, drawPick);
 
   f.addEventListener('input', (e) => {
-    const t = e.target, line = t.closest('.line');
-    if (line) {
-      const i = +line.dataset.i;
-      if (t.dataset.k === 'qty') st.lines[i].qty = num(t.value) || '';
-      if (t.dataset.k === 'colour') { st.lines[i].colour = t.value; drawLines(); }
-      drawPack();
-      return;
-    }
+    const t = e.target;
+    if (t.closest('.pline')) { drawPack(); return; }
     if (t.name === 'box' || t.name === 'tissue') { st[t.name] = t.value; st.packEdited = false; if (t.name === 'box') st.boxAuto = false; drawPack(); }
-    if (t.name === 'place') { st.place = t.value; drawLines(); }
-    if (t.name === 'ret') { st.ret = t.checked; st.packEdited = false; drawPack(); }
   });
   f.addEventListener('change', (e) => {
-    if (e.target.name === 'channel') {
-      st.channel = e.target.value;
+    const t = e.target;
+    if (t.name === 'channel') {
+      st.channel = t.value;
+      $('#ordhint', f).textContent = st.channel === 'سلة' ? '(مطلوب لطلبات سلة)' : '(اختياري)';
       if (!rec && st.boxAuto && !st.packEdited) {
         if (st.channel !== 'سلة') { st.box = ''; f.box.value = ''; }
         drawPack();
       }
     }
+    if (t.name === 'place') { st.place = t.value; drawPick(); }
+    if (t.name === 'ret') { st.ret = t.checked; st.packEdited = false; $('#retnote', f).hidden = !st.ret; drawPick(); }
   });
   f.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.id === 'addline') { st.lines.push({ colour: '', qty: 1 }); drawLines(); drawPack(); return; }
-    if (b.dataset.rm) { st.lines.splice(+b.dataset.rm, 1); drawLines(); drawPack(); return; }
     if (b.id === 'packall') { st.packOpen = true; drawPack(); return; }
-    if (b.dataset.p) { st.packEdited = true; st.pack[b.dataset.p] = Math.max(0, (st.pack[b.dataset.p] || 0) + +b.dataset.d); drawPack(); return; }
-    if (b.dataset.d) {
-      const line = b.closest('.line'); const i = +line.dataset.i;
-      st.lines[i].qty = Math.max(1, (Number(st.lines[i].qty) || 0) + +b.dataset.d);
-      drawLines(); drawPack();
-    }
+    if (b.dataset.p) { st.packEdited = true; st.pack[b.dataset.p] = Math.max(0, (st.pack[b.dataset.p] || 0) + +b.dataset.d); drawPack(); }
   });
-  // the "+ لون آخر" etc. are inside the form; keep the Enter key from submitting by accident on phones
+
+  let force = false;
   f.addEventListener('submit', (e) => {
     e.preventDefault();
-    const err = $('.err', f);
-    const lines = st.lines.filter((l) => l.colour || l.qty).map((l) => ({ colour: l.colour, qty: Number(l.qty) }));
+    $('.err', f).hidden = true;
+    if (!force) $('#force', f)?.remove();
+    const lines = cleanLines(st.lines);
     const price = num(f.price.value), ship = f.shipping.value.trim() ? num(f.shipping.value) : 0;
     const payment = (f.querySelector('[name=payment]:checked') || {}).value || '';
-    const bad = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'center' }); };
-    if (!lines.length || lines.some((l) => !l.colour)) return bad('اختيار اللون لكل سطر.');
-    if (lines.some((l) => !intOk(l.qty))) return bad('العدد لازم يكون رقم صحيح أكبر من صفر.');
+    const orderNo = f.orderNo.value.trim();
+    const bad = (m) => showErr(f, m);
+    if (!lines.length) return bad('اختيار لون واحد على الأقل.');
+    if (lines.some((l) => !intOk(l.qty))) return bad('العدد: رقم صحيح أكبر من صفر.');
     if (!Number.isFinite(price) || price < 0) return bad('المبلغ المدفوع مطلوب (0 أو أكثر).');
     if (!Number.isFinite(ship) || ship < 0) return bad('الشحن رقم غير صحيح.');
     if (price > 0 && !payment) return bad('اختيار طريقة الدفع.');
-    if (!f.date.value) return bad('التاريخ مطلوب.');
+    if (!dateOk(f.date.value)) return bad('التاريخ غير صحيح (لا يتجاوز بعد غد).');
+    if (st.channel === 'سلة' && !st.ret && !orderNo) return bad('رقم طلب سلة مطلوب.');
+    if (orderNo && S.sales.some((s) => !s.del && s.id !== rec?.id && s.orderNo === orderNo && !!s.ret === st.ret)) return bad(`رقم الطلب ${orderNo} مسجّل من قبل.`);
+    if (!st.ret && !force) {
+      const short = M.shortfalls(stock, 'scarf', f.place.value, lines);
+      if (short.length) return overrideBox(f, shortText('scarf', f.place.value, short), () => { force = true; f.requestSubmit(); });
+    }
+    force = false;
     const sign = st.ret ? -1 : 1;
     const pack = {};
     for (const [k, n] of Object.entries(st.ret ? {} : st.pack)) if (n) pack[k] = n;
     const data = {
-      date: f.date.value, channel: st.channel, orderNo: f.orderNo.value.trim(), lines: lines.map((l) => ({ colour: l.colour, qty: sign * l.qty })),
+      date: f.date.value, channel: st.channel, orderNo, lines: lines.map((l) => ({ colour: l.item, qty: sign * l.qty })),
       price: sign * price, payment, shipping: ship, box: st.ret ? '' : st.box, tissue: st.ret ? '' : st.tissue, pack, place: f.place.value,
       note: f.note.value.trim(), ret: st.ret,
     };
+    try { localStorage.setItem('cw-last-sale', JSON.stringify({ channel: st.channel, payment })); } catch (err) { /* private mode */ }
     const q = lines.reduce((a, l) => a + l.qty, 0);
-    const text = `${st.ret ? 'مرتجع' : 'بيع'} ${q}: ${lines.map((l) => `${l.colour} ×${l.qty}`).join('، ')} (${st.channel}) — ${fmtSAR(price)}`;
+    const text = `${st.ret ? 'مرتجع' : 'بيع'} ${q}: ${lines.map((l) => `${l.item} ×${l.qty}`).join('، ')} (${st.channel}) — ${fmtSAR(price)}`;
     const res = rec ? editRec('sales', rec.id, data, 'تعديل: ' + text) : addRec('sales', { ...data, src: 'manual' }, text);
-    done(res, rec ? 'تم حفظ التعديل' : 'تم حفظ البيع', rec ? '#rec/sales/' + rec.id : '#stock');
+    done(res, rec ? 'تم حفظ التعديل' : st.ret ? 'تم حفظ المرتجع' : 'تم حفظ البيع', rec ? '#rec/sales/' + rec.id : '#stock', rec ? null : '#edit/sales/' + res.id);
   });
 }
 
 // ---------------------------------------------------------------- move
+const SALEEM = 'سليم الخياط', QUTB = 'قطب الدين الخياط';
 const PRESETS = {
-  scarf: [['تسليم لسليم', MAIN, 'سليم الخياط'], ['استلام من سليم', 'سليم الخياط', MAIN], ['تسليم لقطب الدين', MAIN, 'قطب الدين الخياط'], ['استلام من قطب الدين', 'قطب الدين الخياط', MAIN],
-    ['يحتاج إصلاح', MAIN, TO_FIX], ['تم إصلاحه', TO_FIX, MAIN], ['للتصوير', MAIN, 'التصوير'], ['رجوع من التصوير', 'التصوير', MAIN],
-    ['هدية أو عينة', MAIN, GIFTS], ['تالف أو مفقود', MAIN, 'هدر']],
-  supply: [['تسليم لقطب الدين', MAIN, 'قطب الدين الخياط'], ['تسليم لسليم', MAIN, 'سليم الخياط'], ['استلام من قطب الدين', 'قطب الدين الخياط', MAIN], ['استلام من سليم', 'سليم الخياط', MAIN], ['تالف', MAIN, 'هدر']],
-  pack: [['للمطبعة', MAIN, 'المطبعة'], ['من المطبعة', 'المطبعة', MAIN], ['استخدام آخر', MAIN, 'مستخدم'], ['تالف', MAIN, 'هدر']],
+  scarf: [['تسليم لسليم', MAIN, SALEEM], ['استلام من سليم', SALEEM, MAIN], ['تسليم لقطب الدين', MAIN, QUTB], ['استلام من قطب الدين', QUTB, MAIN],
+    ['يحتاج إصلاح', MAIN, TO_FIX], ['تم إصلاحه', TO_FIX, MAIN], ['للإصلاح عند سليم', TO_FIX, SALEEM], ['للإصلاح عند قطب الدين', TO_FIX, QUTB],
+    ['خام', MAIN, RAW], ['خام لسليم', RAW, SALEEM], ['خام لقطب الدين', RAW, QUTB],
+    ['للتصوير', MAIN, 'التصوير'], ['رجوع من التصوير', 'التصوير', MAIN], ['هدية أو عينة', MAIN, GIFTS], ['تالف أو مفقود', MAIN, WASTE]],
+  supply: [['تسليم لقطب الدين', MAIN, QUTB], ['تسليم لسليم', MAIN, SALEEM], ['استلام من قطب الدين', QUTB, MAIN], ['استلام من سليم', SALEEM, MAIN], ['تالف', MAIN, WASTE]],
+  pack: [['للمطبعة', MAIN, 'المطبعة'], ['من المطبعة', 'المطبعة', MAIN], ['استخدام آخر', MAIN, 'مستخدم'], ['تالف', MAIN, WASTE]],
 };
 export function formMove(main, rec) {
   const cfg = S.cfg;
-  const st = rec ? { kind: rec.kind, item: rec.item, qty: rec.qty, from: rec.from, to: rec.to, date: rec.date, note: rec.note || '', raw: !!rec.raw }
-    : { kind: 'scarf', item: ALL_COLOURS, qty: '', from: MAIN, to: '', date: today(), note: '', raw: false };
-  const places = placesOf(cfg);
-  const stock = stockNow(rec ? (m) => m.id !== rec.id : null);
-  const kindItems = (k) => k === 'scarf' ? sortColours([ALL_COLOURS, ...(cfg.colours || [])]) : (cfg.items || []).filter((i) => i.group === k).map((i) => i.key);
-  const isStock = (p) => (cfg.places || []).find((x) => x.name === p)?.kind === 'stock';
+  const st = rec ? { kind: rec.kind, lines: M.moveLines(rec).map((l) => ({ ...l })), from: rec.from, to: rec.to, date: rec.date, note: rec.note || '', raw: !!rec.raw }
+    : { kind: 'scarf', lines: [], from: MAIN, to: '', date: today(), note: '', raw: false };
+  const places = formPlaces(cfg);
+  if (rec && !places.includes(rec.from)) places.push(rec.from);
+  if (rec && rec.to && !places.includes(rec.to)) places.push(rec.to);
+  const stock = stockWithout({ moveId: rec?.id });
 
   main.innerHTML = `${head(rec ? 'تعديل حركة' : 'نقل أو إخراج', rec ? '#rec/moves/' + rec.id : '#stock')}
   <form class="card form" id="f" novalidate>
-    ${seg('kind', [['scarf', 'الشالات'], ['supply', 'المستلزمات'], ['pack', 'التغليف']], st.kind)}
+    ${rec ? '' : seg('kind', [['scarf', 'الشالات'], ['supply', 'المستلزمات'], ['pack', 'التغليف']], st.kind)}
     <div class="presets" id="presets"></div>
-    <label for="item">الصنف</label><div class="with-sw"><span id="sw"></span><select id="item" name="item"></select></div>
-    <label for="qty">العدد</label>${qtyInput('qty', st.qty, 'id="qty"')}
-    <small class="avail" id="avail"></small>
     <div class="grid2">
       <div><label for="from">من</label><select id="from" name="from">${places.map((p) => opt(p, placeAr(p), st.from)).join('')}</select></div>
       <div><label for="to">إلى</label><select id="to" name="to"><option value="">اختيار</option>${places.map((p) => opt(p, placeAr(p), st.to)).join('')}</select></div>
     </div>
+    <div class="pickhead"><label id="picklabel"></label><button type="button" class="chip-btn" id="takeall" hidden></button></div>
+    <div id="pick"></div>
     <label class="check" id="rawbox" hidden><input type="checkbox" name="raw" ${st.raw ? 'checked' : ''}> خام أو بدون جلد (تكلفة الشال فقط)</label>
-    <label for="date">التاريخ</label><input id="date" name="date" type="date" value="${st.date}">
+    <label for="date">التاريخ</label>${dateInput(st.date)}
     <label for="note">ملاحظة</label><input id="note" name="note" value="${esc(st.note)}" maxlength="200">
     <p class="err" role="alert" hidden></p>
     <button class="btn" type="submit">${rec ? 'حفظ التعديل' : 'حفظ الحركة'}</button>
   </form>`;
   const f = $('#f', main);
-  function drawKind() {
-    $('#presets', f).innerHTML = (PRESETS[st.kind] || []).filter(([, a, b]) => places.includes(a) && places.includes(b)).map(([l, a, b]) => `<button type="button" class="chip-btn" data-from="${esc(a)}" data-to="${esc(b)}">${esc(l)}</button>`).join('');
-    const items = kindItems(st.kind);
-    if (!items.includes(st.item)) st.item = st.kind === 'scarf' ? ALL_COLOURS : '';
-    f.item.innerHTML = (st.kind === 'scarf' ? '' : opt('', 'اختيار')) + items.map((k) => opt(k, st.kind === 'scarf' ? k : itemAr(k), st.item)).join('');
-    drawInfo();
+  function drawPresets() {
+    $('#presets', f).innerHTML = (PRESETS[st.kind] || []).filter(([, a, b]) => places.includes(a) && places.includes(b))
+      .map(([l, a, b]) => `<button type="button" class="chip-btn ${st.from === a && st.to === b ? 'on' : ''}" data-from="${esc(a)}" data-to="${esc(b)}">${esc(l)}</button>`).join('');
   }
-  function drawInfo() {
-    $('#sw', f).innerHTML = st.kind === 'scarf' ? swatch(st.item) : '';
-    const a = isStock(st.from) ? stock.on[st.kind]?.[st.from]?.[st.item] || 0 : null;
-    const q = num(f.qty.value);
-    const el = $('#avail', f);
-    el.textContent = a === null || !st.item ? '' : `المتوفر في ${placeAr(st.from)}: ${fmtN(a)}` + (q > a ? ' · العدد أكثر من المتوفر' : '');
-    el.className = 'avail' + (a !== null && q > a ? ' warn' : '');
+  function drawPick() {
+    $('#picklabel', f).textContent = st.kind === 'scarf' ? 'الألوان' : 'الأصناف';
+    $('#pick', f).innerHTML = pickerHtml({ cfg, kind: st.kind, stock, place: st.from, lines: st.lines, showAll: st.showAll });
+    const at = stock.on[st.kind]?.[st.from];
+    const has = at && Object.values(at).some((n) => n > 0);
+    const ta = $('#takeall', f);
+    ta.hidden = !has;
+    ta.textContent = `الكل من ${placeAr(st.from)}`;
     $('#rawbox', f).hidden = !(st.kind === 'scarf' && st.to === GIFTS);
   }
-  drawKind();
+  drawPresets(); drawPick();
+  pickerEvents(f, st, drawPick);
   f.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.name === 'kind') { st.kind = t.value; drawKind(); }
-    if (t.name === 'item' || t.name === 'from' || t.name === 'to') { st[t.name] = t.value; drawInfo(); }
+    if (t.name === 'kind') { st.kind = t.value; st.lines = []; st.showAll = false; drawPresets(); drawPick(); }
+    if (t.name === 'from' || t.name === 'to') { st[t.name] = t.value; drawPresets(); drawPick(); }
   });
-  f.addEventListener('input', (e) => { if (e.target.name === 'qty') drawInfo(); });
   f.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-from]');
-    if (!b) return;
-    st.from = b.dataset.from; st.to = b.dataset.to; f.from.value = st.from; f.to.value = st.to;
-    $$('.chip-btn', f).forEach((x) => x.classList.toggle('on', x === b));
-    drawInfo();
+    const p = e.target.closest('[data-from]');
+    if (p) { st.from = p.dataset.from; st.to = p.dataset.to; f.from.value = st.from; f.to.value = st.to; drawPresets(); drawPick(); return; }
+    if (e.target.closest('#takeall')) {
+      const at = stock.on[st.kind]?.[st.from] || {};
+      st.lines = itemsFor(cfg, st.kind, stock, st.from).filter((k) => at[k] > 0).map((k) => ({ item: k, qty: at[k] }));
+      drawPick();
+    }
   });
+  let force = false;
   f.addEventListener('submit', (e) => {
     e.preventDefault();
-    const err = $('.err', f);
-    const bad = (m) => { err.textContent = m; err.hidden = false; };
-    const qty = num(f.qty.value);
-    if (!f.item.value) return bad('اختيار الصنف.');
-    if (!intOk(qty)) return bad('العدد لازم يكون رقم صحيح أكبر من صفر.');
+    $('.err', f).hidden = true;
+    if (!force) $('#force', f)?.remove();
+    const bad = (m) => showErr(f, m);
+    const lines = cleanLines(st.lines);
+    if (!lines.length) return bad(st.kind === 'scarf' ? 'اختيار لون واحد على الأقل.' : 'اختيار صنف واحد على الأقل.');
+    if (lines.some((l) => !intOk(l.qty))) return bad('العدد: رقم صحيح أكبر من صفر.');
     if (!f.to.value) return bad('اختيار المكان (إلى).');
-    if (f.from.value === f.to.value) return bad('«من» و«إلى» لازم يكونان مختلفين.');
-    if (!f.date.value) return bad('التاريخ مطلوب.');
-    const data = { kind: st.kind, item: f.item.value, qty, from: f.from.value, to: f.to.value, date: f.date.value, note: f.note.value.trim() };
-    if (st.kind === 'scarf' && data.to === GIFTS) data.raw = !!f.raw.checked; else data.raw = false;
-    const name = st.kind === 'scarf' ? data.item : itemAr(data.item);
-    const text = `نقل ${qty} ${name}: من ${placeAr(data.from)} إلى ${placeAr(data.to)}`;
-    const res = rec ? editRec('moves', rec.id, data, 'تعديل: ' + text) : addRec('moves', { ...data, src: 'manual' }, text);
-    done(res, rec ? 'تم حفظ التعديل' : 'تم حفظ الحركة', rec ? '#rec/moves/' + rec.id : '#stock');
+    if (f.from.value === f.to.value) return bad('«من» و«إلى» يجب أن يختلفا.');
+    if (!dateOk(f.date.value)) return bad('التاريخ غير صحيح (لا يتجاوز بعد غد).');
+    if (!force) {
+      const short = M.shortfalls(stock, st.kind, f.from.value, lines);
+      if (short.length) return overrideBox(f, shortText(st.kind, f.from.value, short), () => { force = true; f.requestSubmit(); });
+    }
+    force = false;
+    const data = { kind: st.kind, lines, from: f.from.value, to: f.to.value, date: f.date.value, note: f.note.value.trim() };
+    data.raw = st.kind === 'scarf' && data.to === GIFTS ? !!f.raw.checked : false;
+    const q = lines.reduce((a, l) => a + l.qty, 0);
+    const text = `نقل ${q}: ${lines.map((l) => `${nameOf(st.kind, l.item)} ×${l.qty}`).join('، ')} — من ${placeAr(data.from)} إلى ${placeAr(data.to)}`;
+    let res;
+    if (rec) {
+      const patch = { ...data };
+      if ('item' in rec) patch.item = removeField();
+      if ('qty' in rec) patch.qty = removeField();
+      res = editRec('moves', rec.id, patch, 'تعديل: ' + text);
+    } else res = addRec('moves', { ...data, src: 'manual' }, text);
+    done(res, rec ? 'تم حفظ التعديل' : 'تم حفظ الحركة', rec ? '#rec/moves/' + rec.id : '#stock', rec ? null : '#edit/moves/' + res.id);
   });
 }
 
@@ -256,27 +365,28 @@ export function formMove(main, rec) {
 export function formCount(main, rec) {
   const cfg = S.cfg;
   const st = rec ? { kind: rec.kind, place: rec.place, date: rec.date, note: rec.note || '' } : { kind: 'scarf', place: MAIN, date: today(), note: '' };
-  const stockPlaces = M.stockPlaces(cfg);
+  const places = M.stockPlaces(cfg);
   main.innerHTML = `${head(rec ? 'تعديل جرد' : 'جرد', rec ? '#rec/counts/' + rec.id : '#stock')}
   <form class="card form" id="f" novalidate>
     ${rec ? '' : seg('kind', [['scarf', 'الشالات'], ['supply', 'المستلزمات'], ['pack', 'التغليف']], st.kind)}
     <div class="grid2">
-      <div><label for="place">المكان</label><select id="place" name="place" ${rec ? 'disabled' : ''}>${stockPlaces.map((p) => opt(p, p, st.place)).join('')}</select></div>
-      <div><label for="date">تاريخ الجرد</label><input id="date" name="date" type="date" value="${st.date}"></div>
+      <div><label for="place">المكان</label><select id="place" name="place" ${rec ? 'disabled' : ''}>${places.map((p) => opt(p, placeAr(p), st.place)).join('')}</select></div>
+      <div><label for="date">تاريخ الجرد</label>${dateInput(st.date)}</div>
     </div>
     <p class="hint">العدد الفعلي لكل صنف في هذا المكان. الخانة الفارغة = صفر. الحركات المسجلة بعد الجرد تُضاف عليه.</p>
-    <div class="countbar"><span id="csum"></span><button type="button" class="link" id="zero">تصفير الكل</button><button type="button" class="link" id="same">مثل النظام</button></div>
+    <div class="countlinks"><button type="button" class="link" id="same">مطابق للنظام</button><button type="button" class="link" id="zero">تصفير الكل</button></div>
     <div id="rows"></div>
     <label for="note">ملاحظة</label><input id="note" name="note" value="${esc(st.note)}" maxlength="300">
     <p class="err" role="alert" hidden></p>
-    <button class="btn" type="submit">${rec ? 'حفظ التعديل' : 'حفظ الجرد'}</button>
+    <div class="countbar"><span id="csum"></span><button class="btn" type="submit">${rec ? 'حفظ التعديل' : 'حفظ الجرد'}</button></div>
   </form>`;
   const f = $('#f', main);
   let vals = {};
   let fromRec = !!rec;
+  let zerosOpen = false;
   const sys = () => {
     // system quantity just before this count (ignore the count being edited)
-    const s = M.computeStock({ cfg, moves: S.moves, sales: S.sales, counts: rec ? S.counts.filter((c) => c.id !== rec.id) : S.counts });
+    const s = stockWithout({ countId: rec?.id });
     return s.on[st.kind]?.[st.place] || {};
   };
   function keys() {
@@ -293,28 +403,35 @@ export function formCount(main, rec) {
       vals[k] = v ? String(v) : '';
     }
   }
+  const row = (k, s) => {
+    const now = s[k] || 0, v = vals[k] ?? '';
+    const n = v === '' ? 0 : num(v);
+    const diff = Number.isFinite(n) ? n - now : 0;
+    return `<div class="crow ${diff ? 'changed' : ''}">
+      ${st.kind === 'scarf' ? swatch(k) : ''}<span class="cname">${esc(nameOf(st.kind, k))}</span>
+      <small class="csys">النظام ${bdi(fmtN(now))}</small>
+      ${qtyInput('v', v, `data-k="${esc(k)}" aria-label="${esc(nameOf(st.kind, k))}" placeholder="0"`)}
+      <small class="cdiff">${diff ? bdi((diff > 0 ? '+' : '') + fmtN(diff)) : ''}</small>
+    </div>`;
+  };
   function draw() {
     const s = sys();
-    $('#rows', f).innerHTML = keys().map((k) => {
-      const now = s[k] || 0, v = vals[k] ?? '';
-      const n = v === '' ? 0 : num(v);
-      const diff = Number.isFinite(n) ? n - now : 0;
-      return `<div class="crow ${diff ? 'changed' : ''}">
-        ${st.kind === 'scarf' ? swatch(k) : ''}<span class="cname">${esc(st.kind === 'scarf' ? k : itemAr(k))}</span>
-        <small class="csys">النظام ${fmtN(now)}</small>
-        ${qtyInput('v', v, `data-k="${esc(k)}" aria-label="${esc(k)}" placeholder="0"`)}
-        <small class="cdiff">${diff ? (diff > 0 ? '+' : '') + fmtN(diff) : ''}</small>
-      </div>`;
-    }).join('');
+    // what the place holds (or what was typed) first; the empty ones folded away
+    const ks = keys();
+    const main1 = ks.filter((k) => (s[k] || 0) !== 0 || (vals[k] ?? '') !== '');
+    const zeros = ks.filter((k) => !main1.includes(k));
+    $('#rows', f).innerHTML = main1.map((k) => row(k, s)).join('') +
+      (zeros.length ? `<details class="zeros" ${zerosOpen ? 'open' : ''}><summary>${st.kind === 'scarf' ? 'ألوان' : 'أصناف'} رصيدها صفر (${fmtN(zeros.length)})</summary>${zeros.map((k) => row(k, s)).join('')}</details>` : '');
     sum();
   }
   function sum() {
     const s = sys();
     let total = 0, was = 0;
     for (const k of keys()) { total += num(vals[k] || 0) || 0; was += s[k] || 0; }
-    $('#csum', f).textContent = `المجموع ${fmtN(total)} (النظام ${fmtN(was)})`;
+    $('#csum', f).innerHTML = `المعدود ${bdi(fmtN(total))} · النظام ${bdi(fmtN(was))}${total !== was ? ` · الفرق ${bdi((total > was ? '+' : '') + fmtN(total - was))}` : ''}`;
   }
   fill(); draw();
+  f.addEventListener('toggle', (e) => { if (e.target.classList?.contains('zeros')) zerosOpen = e.target.open; }, true);
   f.addEventListener('change', (e) => {
     if (e.target.name === 'kind') { st.kind = e.target.value; fill(); draw(); }
     if (e.target.name === 'place') { st.place = e.target.value; fill(); draw(); }
@@ -323,36 +440,35 @@ export function formCount(main, rec) {
     const k = e.target.dataset.k;
     if (k === undefined) return;
     vals[k] = e.target.value;
-    const row = e.target.closest('.crow');
+    const r = e.target.closest('.crow');
     const now = sys()[k] || 0, n = e.target.value === '' ? 0 : num(e.target.value);
     const diff = Number.isFinite(n) ? n - now : 0;
-    row.classList.toggle('changed', !!diff);
-    row.querySelector('.cdiff').textContent = diff ? (diff > 0 ? '+' : '') + fmtN(diff) : '';
+    r.classList.toggle('changed', !!diff);
+    r.querySelector('.cdiff').innerHTML = diff ? bdi((diff > 0 ? '+' : '') + fmtN(diff)) : '';
     sum();
   });
   f.addEventListener('click', (e) => {
-    if (e.target.id === 'zero') { for (const k of Object.keys(vals)) vals[k] = ''; draw(); }
+    if (e.target.id === 'zero') { if (!confirm('مسح كل الأرقام المُدخلة؟')) return; for (const k of Object.keys(vals)) vals[k] = ''; draw(); }
     if (e.target.id === 'same') { fromRec = false; fill(); draw(); }
   });
   f.addEventListener('submit', (e) => {
     e.preventDefault();
-    const err = $('.err', f);
     const lines = {};
     for (const [k, v] of Object.entries(vals)) {
       if (v === '' || v === null) continue;
       const n = num(v);
-      if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) { err.textContent = 'رقم غير صحيح عند: ' + (st.kind === 'scarf' ? k : itemAr(k)); err.hidden = false; return; }
+      if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return showErr(f, 'رقم غير صحيح عند: ' + nameOf(st.kind, k));
       if (n) lines[k] = n;
     }
-    if (!f.date.value) { err.textContent = 'التاريخ مطلوب.'; err.hidden = false; return; }
+    if (!dateOk(f.date.value)) return showErr(f, 'التاريخ غير صحيح (لا يتجاوز بعد غد).');
     const s = sys();
     const total = Object.values(lines).reduce((a, n) => a + n, 0), was = Object.values(s).reduce((a, n) => a + n, 0);
     const changes = keys().filter((k) => (lines[k] || 0) !== (s[k] || 0)).length;
     const kindAr = { scarf: 'الشالات', supply: 'المستلزمات', pack: 'التغليف' }[st.kind];
-    const text = `جرد ${kindAr} في ${st.place}: ${total} (كان ${was})، ${changes} تغيير`;
+    const text = `جرد ${kindAr} في ${placeAr(st.place)}: ${total} (كان ${was})، ${changes} تغيير`;
     const data = { kind: st.kind, place: st.place, date: f.date.value, lines, note: f.note.value.trim() };
-    const res = rec ? editRec('counts', rec.id, { date: data.date, lines, note: data.note }, 'تعديل: ' + text) : addRec('counts', data, text);
-    done(res, rec ? 'تم حفظ التعديل' : 'تم حفظ الجرد', '#stock');
+    const res = rec ? editRec('counts', rec.id, { date: data.date, lines, note: data.note }, 'تعديل: ' + text) : addRec('counts', { ...data, src: 'manual' }, text);
+    done(res, rec ? 'تم حفظ التعديل' : 'تم حفظ الجرد', '#stock', rec ? null : '#edit/counts/' + res.id);
   });
 }
 
@@ -375,6 +491,8 @@ export function purchaseMoves(cfg, p, pid, stock) {
   }
   return [];
 }
+// The stock moves a purchase made, as they are now (not as they were when its form opened).
+export const linkedMoves = (pid) => S.moves.filter((m) => m.pid === pid && !m.del).map((m) => m.id);
 
 export function formPurchase(main, rec) {
   const cfg = S.cfg, money = S.money || {};
@@ -394,23 +512,23 @@ export function formPurchase(main, rec) {
     <label for="item">الصنف</label>
     <select id="item" name="item">${groups.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([v, l]) => opt(v, l, st.item)).join('')}</optgroup>`).join('')}</select>
     <div class="grid2">
-      <div><label for="qty">الكمية</label><input id="qty" name="qty" type="text" inputmode="decimal" dir="ltr" value="${st.qty ?? ''}"></div>
-      <div><label for="amount">المبلغ</label><input id="amount" name="amount" type="text" inputmode="decimal" dir="ltr" value="${st.amount ?? ''}" placeholder="ر.س"></div>
+      <div><label for="qty">الكمية</label><input id="qty" name="qty" type="text" inputmode="decimal" dir="ltr" value="${esc(st.qty ?? '')}"></div>
+      <div><label for="amount">المبلغ</label><input id="amount" name="amount" type="text" inputmode="decimal" dir="ltr" value="${esc(st.amount ?? '')}" placeholder="ر.س"></div>
     </div>
     <small class="hint" id="qhint"></small>
-    <div id="placebox"><label for="place">الاستلام في</label><select id="place" name="place">${M.stockPlaces(cfg).map((p) => opt(p, p, st.place || MAIN)).join('')}</select></div>
+    <div id="placebox"><label for="place">الاستلام في</label><select id="place" name="place">${M.stockPlaces(cfg).map((p) => opt(p, placeAr(p), st.place || MAIN)).join('')}</select></div>
     <div id="sewbox" class="note" hidden></div>
     <div class="grid2">
       <div><label for="payer">الدفع من</label><select id="payer" name="payer">${payers.map((p) => opt(p, payerAr(p), st.payer)).join('')}${!payers.includes(st.payer) && st.payer ? opt(st.payer, st.payer, st.payer) : ''}</select></div>
       <div><label for="type">النوع</label><select id="type" name="type">${opt('', 'اختيار', st.type)}${types.map((t) => opt(t, typeAr(t), st.type)).join('')}</select></div>
     </div>
-    <label for="date">التاريخ</label><input id="date" name="date" type="date" value="${st.date}">
+    <label for="date">التاريخ</label>${dateInput(st.date)}
     <label for="remarks">ملاحظة</label><input id="remarks" name="remarks" value="${esc(st.remarks || '')}" maxlength="200">
     <p class="err" role="alert" hidden></p>
     <button class="btn" type="submit">${rec ? 'حفظ التعديل' : 'حفظ'}</button>
   </form>`;
   const f = $('#f', main);
-  const stock = stockNow(rec ? (m) => m.pid !== rec.id : null);
+  const stock = stockWithout({ pid: rec?.id });
   function draw() {
     const item = f.item.value, it = (cfg.items || []).find((i) => i.key === item);
     const stocky = item === 'Scarf' || (it && (it.group === 'supply' || it.group === 'pack'));
@@ -433,24 +551,23 @@ export function formPurchase(main, rec) {
   f.addEventListener('input', (e) => { if (e.target.name === 'qty') draw(); });
   f.addEventListener('submit', (e) => {
     e.preventDefault();
-    const err = $('.err', f);
-    const bad = (m) => { err.textContent = m; err.hidden = false; };
+    const bad = (m) => showErr(f, m);
     const item = f.item.value;
     const qty = f.qty.value.trim() ? num(f.qty.value) : 0, amount = num(f.amount.value);
     if (!f.text.value.trim() && !item) return bad('الوصف مطلوب.');
     if (!Number.isFinite(amount)) return bad('المبلغ مطلوب (0 أو أكثر).');
     if (item && (!Number.isFinite(qty) || qty === 0)) return bad('الكمية مطلوبة لهذا الصنف.');
     if (item && (item === 'Scarf' || (cfg.items || []).find((i) => i.key === item && i.group !== 'cost')) && !Number.isInteger(qty)) return bad('الكمية رقم صحيح.');
-    if (!f.date.value) return bad('التاريخ مطلوب.');
+    if (!dateOk(f.date.value)) return bad('التاريخ غير صحيح (لا يتجاوز بعد غد).');
     const data = { date: f.date.value, text: f.text.value.trim(), remarks: f.remarks.value.trim(), item, qty: item ? qty : (qty || 0), amount, payer: f.payer.value, type: f.type.value, place: f.place.value };
     const pid = rec ? rec.id : newId('purchases');
     const moves = purchaseMoves(cfg, data, pid, stock).map((m) => ({ ...m, __id: newId('moves') }));
     data.moveIds = moves.map((m) => m.__id);
     const text = `${item ? 'شراء' : 'مصروف'}: ${data.text || itemAr(item)}${item ? ' ×' + qty : ''} — ${fmtSAR(amount)} (${payerAr(data.payer)})`;
     let res;
-    if (rec) res = editRec('purchases', rec.id, data, 'تعديل: ' + text, { delMoves: rec.moveIds || [], addMoves: moves });
+    if (rec) res = editRec('purchases', rec.id, data, 'تعديل: ' + text, { delMoves: linkedMoves(rec.id), addMoves: moves });
     else res = addRec('purchases', { ...data, __id: pid, src: 'manual' }, text, moves.map((m) => ['moves', m]));
-    done(res, rec ? 'تم حفظ التعديل' : 'تم الحفظ', rec ? '#rec/purchases/' + rec.id : '#history?f=purchases');
+    done(res, rec ? 'تم حفظ التعديل' : 'تم الحفظ', rec ? '#rec/purchases/' + rec.id : '#history?f=purchases', rec ? null : '#edit/purchases/' + res.id);
   });
 }
 
@@ -461,12 +578,12 @@ export function formBank(main, rec) {
   main.innerHTML = `${head(rec ? 'تعديل حركة بنك' : 'حساب البنك', rec ? '#rec/bank/' + rec.id : '#more')}
   <form class="card form" id="f" novalidate>
     ${seg('dir', [['in', 'إيداع'], ['out', 'سحب أو دفع']], st.dir)}
-    <label for="amount">المبلغ</label><input id="amount" name="amount" type="text" inputmode="decimal" dir="ltr" value="${st.amount}" placeholder="ر.س">
+    <label for="amount">المبلغ</label><input id="amount" name="amount" type="text" inputmode="decimal" dir="ltr" value="${esc(st.amount)}" placeholder="ر.س">
     <label for="partner">الشريك <small>(للإيداع)</small></label>
     <select id="partner" name="partner">${opt('', 'بدون', st.partner)}${(money.partners || []).map((p) => opt(p.key, payerAr(p.key), st.partner)).join('')}</select>
     <label for="text">الوصف</label><input id="text" name="text" value="${esc(st.text)}" maxlength="120">
-    <label for="date">التاريخ</label><input id="date" name="date" type="date" value="${st.date || today()}">
-    <label for="remarks">ملاحظة</label><input id="remarks" name="remarks" value="${esc(st.remarks || '')}">
+    <label for="date">التاريخ</label>${dateInput(st.date || today())}
+    <label for="remarks">ملاحظة</label><input id="remarks" name="remarks" value="${esc(st.remarks || '')}" maxlength="200">
     <p class="err" role="alert" hidden></p>
     <button class="btn" type="submit">حفظ</button>
   </form>`;
@@ -474,12 +591,12 @@ export function formBank(main, rec) {
   f.addEventListener('submit', (e) => {
     e.preventDefault();
     const amount = num(f.amount.value);
-    const err = $('.err', f);
-    if (!Number.isFinite(amount) || amount <= 0) { err.textContent = 'المبلغ مطلوب.'; err.hidden = false; return; }
+    if (!Number.isFinite(amount) || amount <= 0) return showErr(f, 'المبلغ مطلوب.');
+    if (!dateOk(f.date.value)) return showErr(f, 'التاريخ غير صحيح (لا يتجاوز بعد غد).');
     const dir = (f.querySelector('[name=dir]:checked') || {}).value || 'in';
     const data = { date: f.date.value, text: f.text.value.trim(), partner: f.partner.value, amount: dir === 'out' ? -amount : amount, remarks: f.remarks.value.trim() };
     const text = `بنك: ${dir === 'out' ? 'سحب' : 'إيداع'} ${fmtSAR(amount)}${data.partner ? ' (' + payerAr(data.partner) + ')' : ''} ${data.text}`;
     const res = rec ? editRec('bank', rec.id, data, 'تعديل: ' + text) : addRec('bank', { ...data, src: 'manual' }, text);
-    done(res, 'تم الحفظ', '#history?f=bank');
+    done(res, 'تم الحفظ', '#history?f=bank', rec ? null : '#edit/bank/' + res.id);
   });
 }

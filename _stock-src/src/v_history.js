@@ -1,17 +1,26 @@
 // History of everything recorded, and the detail page of one record (edit / delete).
 import { S, isPartner, delRec } from './data.js';
 import * as M from './model.js';
-import { $, esc, fmtN, fmtSAR, fmtDate, fmtWhen, toast, errText } from './ui.js';
-import { ALL_COLOURS, KIND_AR, itemAr, typeAr, payerAr, placeAr, swatch } from './const.js';
+import { $, esc, fmtN, fmtSAR, fmtDate, fmtWhen, toast } from './ui.js';
+import { go } from './nav.js';
+import { linkedMoves } from './v_forms.js';
+import { KIND_AR, itemAr, typeAr, payerAr, placeAr, swatch, nameOf, nameOfEmail } from './const.js';
 
 const FILTERS = [['all', 'الكل'], ['moves', 'الحركات'], ['sales', 'المبيعات'], ['counts', 'الجرد'], ['purchases', 'المشتريات', true], ['bank', 'البنك', true]];
 let shown = 120;
 
 function summary(col, r) {
   if (col === 'moves') {
-    const name = r.kind === 'scarf' ? r.item : itemAr(r.item);
+    const lines = M.moveLines(r);
+    const name = (k) => (r.kind === 'scarf' ? k : itemAr(k));
+    const q = lines.reduce((a, l) => a + l.qty, 0);
     const what = r.src === 'purchase' ? 'من الشراء' : r.to === 'استهلاك الخياطة' ? 'استهلاك خياطة' : 'نقل';
-    return { icon: r.kind === 'scarf' ? swatch(r.item) : '<span class="ic">⇄</span>', title: `${what} ${fmtN(r.qty)} · ${esc(name)}`, sub: `من ${esc(placeAr(r.from))} إلى ${esc(placeAr(r.to))}${r.raw ? ' · خام' : ''}` };
+    const one = lines.length === 1;
+    return {
+      icon: r.kind === 'scarf' && one ? swatch(lines[0].item) : '<span class="ic">⇄</span>',
+      title: `${what} ${fmtN(q)} · ${one ? esc(name(lines[0]?.item || '')) : `${fmtN(lines.length)} ${r.kind === 'scarf' ? 'ألوان' : 'أصناف'}`}`,
+      sub: `من ${esc(placeAr(r.from))} إلى ${esc(placeAr(r.to))}${r.raw ? ' · خام' : ''}${one ? '' : '<br>' + lines.map((l) => `${esc(name(l.item))} ×${fmtN(l.qty)}`).join('، ')}`,
+    };
   }
   if (col === 'sales') {
     const q = M.saleQty(r);
@@ -47,7 +56,7 @@ export function viewHistory(main, params) {
     const s = summary(c, r);
     const hdr = r.date !== lastDate ? `<li class="dhead">${fmtDate(r.date)}</li>` : '';
     lastDate = r.date;
-    return `${hdr}<li><a class="hrow" href="#rec/${c}/${r.id}">${s.icon || ''}<div class="row-main"><b>${s.title}</b><small>${s.sub || ''}</small><small class="who">${esc(r.byName || '')}${r.src === 'import' ? '' : ' · ' + fmtWhen(r.atMs)}${r.edBy ? ' · معدّل' : ''}</small></div>${s.right ? `<span class="amt">${s.right}</span>` : ''}</a></li>`;
+    return `${hdr}<li><a class="hrow" href="#rec/${esc(c)}/${esc(r.id)}">${s.icon || ''}<div class="row-main"><b>${s.title}</b><small>${s.sub || ''}</small><small class="who">${esc(nameOf(r))}${r.src === 'import' ? '' : ' · ' + fmtWhen(r.atMs)}${r.edBy ? ' · معدّل' : ''}${r.pending ? ' · <em class="tag warn">لم يُرسل بعد</em>' : ''}</small></div>${s.right ? `<span class="amt">${s.right}</span>` : ''}</a></li>`;
   }).join('');
   main.innerHTML = `
   <div class="filters">${FILTERS.filter(([, , p]) => !p || isPartner()).map(([k, l]) => `<a href="#history?f=${k}" class="chip-btn ${k === f ? 'on' : ''}">${l}</a>`).join('')}</div>
@@ -71,7 +80,12 @@ export function viewRecord(main, col, id) {
   const kv = [];
   const add = (k, v) => { if (v !== undefined && v !== null && v !== '') kv.push([k, v]); };
   add('التاريخ', fmtDate(r.date));
-  if (col === 'moves') { add('النوع', KIND_AR[r.kind]); add('الصنف', r.kind === 'scarf' ? r.item : itemAr(r.item)); add('العدد', fmtN(r.qty)); add('من', placeAr(r.from)); add('إلى', placeAr(r.to)); if (r.raw) add('التكلفة', 'خام: سعر الشال فقط'); }
+  if (col === 'moves') {
+    const lines = M.moveLines(r);
+    add('النوع', KIND_AR[r.kind]);
+    add(r.kind === 'scarf' ? 'الألوان' : 'الأصناف', lines.map((l) => `${r.kind === 'scarf' ? l.item : itemAr(l.item)} ×${fmtN(l.qty)}`).join('<br>'));
+    add('العدد', fmtN(lines.reduce((a, l) => a + l.qty, 0))); add('من', placeAr(r.from)); add('إلى', placeAr(r.to)); if (r.raw) add('التكلفة', 'خام: سعر الشال فقط');
+  }
   if (col === 'sales') {
     add('القناة', r.channel); add('رقم الطلب', r.orderNo);
     add('الألوان', (r.lines || []).map((l) => `${l.colour} ×${fmtN(l.qty)}`).join('، '));
@@ -94,26 +108,27 @@ export function viewRecord(main, col, id) {
     add('الوصف', r.text); add('الصنف', r.item ? itemAr(r.item) : 'مصروف بدون صنف'); if (r.item) add('الكمية', fmtN(r.qty));
     add('المبلغ', fmtSAR(r.amount || 0)); add('الدفع من', payerAr(r.payer)); add('النوع', typeAr(r.type)); add('ملاحظة', r.remarks); if (r.sn) add('رقم في الإكسل', r.sn);
     const linked = S.moves.filter((m) => m.pid === r.id && !m.del);
-    if (linked.length) add('أثره على المخزون', linked.map((m) => `${m.kind === 'scarf' ? m.item : itemAr(m.item)} ${fmtN(m.qty)}: ${placeAr(m.from)} ← ${placeAr(m.to)}`).join('<br>'));
+    if (linked.length) add('أثره على المخزون', linked.flatMap((m) => M.moveLines(m).map((l) => `${m.kind === 'scarf' ? l.item : itemAr(l.item)} ${fmtN(l.qty)}: ${placeAr(m.from)} ← ${placeAr(m.to)}`)).join('<br>'));
   }
   if (col === 'bank') { add('المبلغ', fmtSAR(r.amount || 0)); add('الشريك', r.partner ? payerAr(r.partner) : ''); add('الوصف', r.text); add('ملاحظة', r.remarks); }
   add('ملاحظة', col !== 'purchases' && col !== 'bank' ? r.note : '');
-  add('سجّله', `${r.byName || r.by || ''}${r.src === 'import' ? '' : ' · ' + fmtWhen(r.atMs)}`);
-  if (r.edBy) add('آخر تعديل', `${r.edByName || r.edBy} · ${fmtWhen(r.edAtMs)}`);
+  add('بواسطة', `${nameOf(r)}${r.src === 'import' ? '' : ' · ' + fmtWhen(r.atMs)}`);
+  if (r.edBy) add('آخر تعديل', `${nameOfEmail(r.edBy)} · ${fmtWhen(r.edAtMs)}`);
+  if (r.pending) add('الحالة', 'لم يُرسل بعد: يُرسل عند الاتصال');
 
   const editable = canEdit(col, r);
   main.innerHTML = `
   <div class="formhead"><a class="back" href="#history" aria-label="رجوع">→</a><h1>${s.title}</h1></div>
   <div class="card"><dl class="kv">${kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${typeof v === 'string' && v.includes('<br>') ? v.split('<br>').map(esc).join('<br>') : esc(v)}</dd>`).join('')}</dl></div>
-  ${editable ? `<a class="btn" href="#edit/${col}/${r.id}">تعديل</a><button class="btn ghost danger" id="del" type="button">حذف</button>`
-    : col === 'moves' && r.src === 'purchase' ? '<p class="muted small">هذه الحركة جزء من عملية شراء، وتتعدل من المشتريات.</p>'
-      : !isPartner() ? '<p class="muted small">التعديل والحذف للشركاء، أو لصاحب السجل خلال ٢٤ ساعة.</p>' : ''}`;
+  ${editable ? `<a class="btn" href="#edit/${esc(col)}/${esc(r.id)}">تعديل</a><button class="btn ghost danger" id="del" type="button">حذف</button>`
+    : col === 'moves' && r.src === 'purchase' ? '<p class="muted small">هذه الحركة جزء من عملية شراء، وتُعدَّل من المشتريات.</p>'
+      : !isPartner() ? '<p class="muted small">التعديل والحذف للشركاء، أو لمن أضاف السجل خلال 24 ساعة.</p>' : ''}`;
   $('#del', main)?.addEventListener('click', (e) => {
     const b = e.currentTarget;
     if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'تأكيد الحذف'; b.classList.add('armed'); return; }
-    const res = delRec(col, r.id, 'حذف: ' + s.title.replace(/<[^>]+>/g, ''), { delMoves: col === 'purchases' ? r.moveIds || [] : [] });
-    res.done.catch((err) => toast('لم يُحذف: ' + errText(err), 'bad'));
+    const title = s.title.replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/g, ' ');
+    delRec(col, r.id, 'حذف: ' + title, { delMoves: col === 'purchases' ? linkedMoves(r.id) : [] });
     toast('تم الحذف', 'ok');
-    location.hash = '#history';
+    go('#history');
   });
 }
