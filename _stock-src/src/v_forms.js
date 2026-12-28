@@ -346,15 +346,15 @@ export function formMove(main, rec) {
       if (short.length) return overrideBox(f, shortText(st.kind, f.from.value, short), () => { force = true; f.requestSubmit(); });
     }
     force = false;
-    const data = { kind: st.kind, lines, from: f.from.value, to: f.to.value, date: f.date.value, note: f.note.value.trim() };
-    data.raw = st.kind === 'scarf' && data.to === GIFTS ? !!f.raw.checked : false;
     const q = lines.reduce((a, l) => a + l.qty, 0);
+    // qty = the total of the lines (kept for the server's checks; the lines are what counts)
+    const data = { kind: st.kind, lines, qty: q, from: f.from.value, to: f.to.value, date: f.date.value, note: f.note.value.trim() };
+    data.raw = st.kind === 'scarf' && data.to === GIFTS ? !!f.raw.checked : false;
     const text = `نقل ${q}: ${lines.map((l) => `${nameOf(st.kind, l.item)} ×${l.qty}`).join('، ')} — من ${placeAr(data.from)} إلى ${placeAr(data.to)}`;
     let res;
     if (rec) {
       const patch = { ...data };
       if ('item' in rec) patch.item = removeField();
-      if ('qty' in rec) patch.qty = removeField();
       res = editRec('moves', rec.id, patch, 'تعديل: ' + text);
     } else res = addRec('moves', { ...data, src: 'manual' }, text);
     done(res, rec ? 'تم حفظ التعديل' : 'تم حفظ الحركة', rec ? '#rec/moves/' + rec.id : '#stock', rec ? null : '#edit/moves/' + res.id);
