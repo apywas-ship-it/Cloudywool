@@ -1,7 +1,8 @@
 // Signed-in app: role check, live data, tabs and routing.
 import { signOut } from 'firebase/auth';
 import { auth } from './fb.js';
-import { S, onChange, startData, stopData, detectRole, ready, isPartner, importSeed } from './data.js';
+import { S, onChange, startData, stopData, detectRole, ready, isPartner, importSeed, saveConfig } from './data.js';
+import { TO_FIX } from './const.js';
 import { $, esc, toast, errText } from './ui.js';
 import { viewStock } from './v_stock.js';
 import { viewHistory, viewRecord, canEdit } from './v_history.js';
@@ -9,7 +10,20 @@ import { viewReports } from './v_reports.js';
 import { viewMore, viewLog, viewUsers, viewSettings } from './v_more.js';
 import { formSale, formMove, formCount, formPurchase, formBank } from './v_forms.js';
 
-let root = null, off = null, formOpen = '', started = false;
+let root = null, off = null, formOpen = '', started = false, migrated = false;
+
+// Small one-time updates to the settings when the app gains a feature (done by the first partner who opens it).
+function migrate() {
+  if (migrated || !isPartner() || !S.cfg || !ready()) return;
+  migrated = true;
+  const places = S.cfg.places || [];
+  if (!places.some((p) => p.name === TO_FIX)) {
+    const i = places.findIndex((p) => p.name === 'التصوير');
+    const next = [...places];
+    next.splice(i >= 0 ? i + 1 : next.length, 0, { name: TO_FIX, kind: 'stock', note: 'Needs fixing' });
+    saveConfig('main', { ...S.cfg, places: next }, 'إضافة مكان جديد: يحتاج إصلاح').done.catch((e) => console.error(e));
+  }
+}
 
 const brand = (sub) => `<header class="brand"><img src="mark.png" width="96" height="56" alt=""><div><b>Cloudy Wool</b><span>${sub}</span></div></header>`;
 
@@ -73,6 +87,7 @@ export async function startApp(rootEl, user) {
 
 export function stopApp() {
   started = false;
+  migrated = false;
   if (off) { off(); off = null; }
   window.removeEventListener('hashchange', route);
   stopData();
@@ -143,6 +158,7 @@ function onData(what) {
     net.className = 'net ' + (off ? 'off' : 'sync');
   }
   if (what === 'net' || what === 'pending') return;
+  migrate();
   if (formOpen) return; // keep what is being typed
   if (!ready()) return;
   const main = $('#view', root);

@@ -25,6 +25,7 @@ places = []
 for r in range(5, 14):
     name, kind, meaning = s(it[f'G{r}'].value), s(it[f'H{r}'].value), s(it[f'I{r}'].value)
     if name: places.append({'name': name, 'kind': 'stock' if kind == 'Stock' else 'out', 'note': meaning})
+places.insert(next((i + 1 for i, p in enumerate(places) if p['name'] == 'التصوير'), len(places)), {'name': 'يحتاج إصلاح', 'kind': 'stock', 'note': 'Needs fixing'})
 places.append({'name': 'استهلاك الخياطة', 'kind': 'out', 'note': 'Used in sewing (from tailor payments)', 'system': True})
 colours = [s(it[f'A{r}'].value) for r in range(21, 61) if s(it[f'A{r}'].value)]
 scarf_low = num(it['D21'].value) or 1

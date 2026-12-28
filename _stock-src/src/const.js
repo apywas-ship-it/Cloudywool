@@ -7,6 +7,11 @@ export const SUPPLIER = 'المورد';
 export const GIFTS = 'عينات وهدايا';
 export const WASTE = 'هدر';
 export const USED = 'مستخدم';
+export const TO_FIX = 'يحتاج إصلاح';
+
+// Place names stay as stored; some are shown with a clearer word.
+const PLACE_AR = { 'هدر': 'تالف' };
+export const placeAr = (p) => PLACE_AR[p] || p;
 
 export const ITEM_AR = {
   'Scarf': 'شالات (شراء)',

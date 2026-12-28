@@ -2,7 +2,7 @@
 import { S, isPartner, addRec, editRec, newId } from './data.js';
 import * as M from './model.js';
 import { $, $$, esc, fmtN, fmtSAR, today, num, toast, errText } from './ui.js';
-import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, SEW_SINK, itemAr, typeAr, payerAr, swatch } from './const.js';
+import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, SEW_SINK, TO_FIX, itemAr, typeAr, payerAr, placeAr, swatch } from './const.js';
 
 const go = (h) => { location.hash = h; };
 const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(label ?? v)}</option>`;
@@ -170,8 +170,10 @@ export function formSale(main, rec) {
 
 // ---------------------------------------------------------------- move
 const PRESETS = {
-  scarf: [['تسليم لخياط', MAIN, 'سليم الخياط'], ['استلام من خياط', 'سليم الخياط', MAIN], ['للتصوير', MAIN, 'التصوير'], ['رجوع من التصوير', 'التصوير', MAIN], ['هدية أو عينة', MAIN, GIFTS], ['تالف أو مفقود', MAIN, 'هدر']],
-  supply: [['تسليم لخياط', MAIN, 'قطب الدين الخياط'], ['استلام من خياط', 'قطب الدين الخياط', MAIN], ['تالف', MAIN, 'هدر']],
+  scarf: [['تسليم لسليم', MAIN, 'سليم الخياط'], ['استلام من سليم', 'سليم الخياط', MAIN], ['تسليم لقطب الدين', MAIN, 'قطب الدين الخياط'], ['استلام من قطب الدين', 'قطب الدين الخياط', MAIN],
+    ['يحتاج إصلاح', MAIN, TO_FIX], ['تم إصلاحه', TO_FIX, MAIN], ['للتصوير', MAIN, 'التصوير'], ['رجوع من التصوير', 'التصوير', MAIN],
+    ['هدية أو عينة', MAIN, GIFTS], ['تالف أو مفقود', MAIN, 'هدر']],
+  supply: [['تسليم لقطب الدين', MAIN, 'قطب الدين الخياط'], ['تسليم لسليم', MAIN, 'سليم الخياط'], ['استلام من قطب الدين', 'قطب الدين الخياط', MAIN], ['استلام من سليم', 'سليم الخياط', MAIN], ['تالف', MAIN, 'هدر']],
   pack: [['للمطبعة', MAIN, 'المطبعة'], ['من المطبعة', 'المطبعة', MAIN], ['استخدام آخر', MAIN, 'مستخدم'], ['تالف', MAIN, 'هدر']],
 };
 export function formMove(main, rec) {
@@ -191,8 +193,8 @@ export function formMove(main, rec) {
     <label for="qty">العدد</label>${qtyInput('qty', st.qty, 'id="qty"')}
     <small class="avail" id="avail"></small>
     <div class="grid2">
-      <div><label for="from">من</label><select id="from" name="from">${places.map((p) => opt(p, p, st.from)).join('')}</select></div>
-      <div><label for="to">إلى</label><select id="to" name="to"><option value="">اختيار</option>${places.map((p) => opt(p, p, st.to)).join('')}</select></div>
+      <div><label for="from">من</label><select id="from" name="from">${places.map((p) => opt(p, placeAr(p), st.from)).join('')}</select></div>
+      <div><label for="to">إلى</label><select id="to" name="to"><option value="">اختيار</option>${places.map((p) => opt(p, placeAr(p), st.to)).join('')}</select></div>
     </div>
     <label class="check" id="rawbox" hidden><input type="checkbox" name="raw" ${st.raw ? 'checked' : ''}> خام أو بدون جلد (تكلفة الشال فقط)</label>
     <label for="date">التاريخ</label><input id="date" name="date" type="date" value="${st.date}">
@@ -213,7 +215,7 @@ export function formMove(main, rec) {
     const a = isStock(st.from) ? stock.on[st.kind]?.[st.from]?.[st.item] || 0 : null;
     const q = num(f.qty.value);
     const el = $('#avail', f);
-    el.textContent = a === null || !st.item ? '' : `المتوفر في ${st.from}: ${fmtN(a)}` + (q > a ? ' · العدد أكثر من المتوفر' : '');
+    el.textContent = a === null || !st.item ? '' : `المتوفر في ${placeAr(st.from)}: ${fmtN(a)}` + (q > a ? ' · العدد أكثر من المتوفر' : '');
     el.className = 'avail' + (a !== null && q > a ? ' warn' : '');
     $('#rawbox', f).hidden = !(st.kind === 'scarf' && st.to === GIFTS);
   }
@@ -244,7 +246,7 @@ export function formMove(main, rec) {
     const data = { kind: st.kind, item: f.item.value, qty, from: f.from.value, to: f.to.value, date: f.date.value, note: f.note.value.trim() };
     if (st.kind === 'scarf' && data.to === GIFTS) data.raw = !!f.raw.checked; else data.raw = false;
     const name = st.kind === 'scarf' ? data.item : itemAr(data.item);
-    const text = `نقل ${qty} ${name}: من ${data.from} إلى ${data.to}`;
+    const text = `نقل ${qty} ${name}: من ${placeAr(data.from)} إلى ${placeAr(data.to)}`;
     const res = rec ? editRec('moves', rec.id, data, 'تعديل: ' + text) : addRec('moves', { ...data, src: 'manual' }, text);
     done(res, rec ? 'تم حفظ التعديل' : 'تم حفظ الحركة', rec ? '#rec/moves/' + rec.id : '#stock');
   });

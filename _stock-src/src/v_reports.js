@@ -1,10 +1,11 @@
 // Reports for partners: profit and loss, cash, stock value, partner balances, where the scarves went.
-import { S } from './data.js';
+import { S, editRec } from './data.js';
 import * as M from './model.js';
-import { $, esc, fmtN, fmtSAR, fmtMonth } from './ui.js';
+import { $, esc, fmtN, fmtSAR, fmtMonth, toast, errText } from './ui.js';
 import { itemAr, payerAr, typeAr } from './const.js';
 
 let period = 'all';
+let armed = null; // upcoming payment waiting for a second tap
 const pct = (x) => (x === null || x === undefined ? '—' : (x * 100).toFixed(0) + '%');
 const money = (n) => `<span class="${n < 0 ? 'neg' : ''}" dir="ltr">${fmtN(n, 2)}</span>`;
 const line = (label, n, cls = '') => `<tr class="${cls}"><th>${label}</th><td>${money(n)}</td></tr>`;
@@ -24,6 +25,7 @@ export function viewReports(main) {
   const trail = M.scarfTrail(S.purchases, S.moves, S.sales, stock);
   const best = M.bestColours(S.sales);
   const chans = Object.entries(r.byChannel);
+  const upcoming = S.upcoming.filter((u) => !u.del && u.status !== 'paid');
 
   main.innerHTML = `
   <label class="sr" for="period">الفترة</label>
@@ -120,6 +122,15 @@ export function viewReports(main) {
       ${Object.entries(cm.u).filter(([k]) => !k.startsWith('__')).map(([k, u]) => `<tr><th>${esc(itemAr(k))}</th><td dir="ltr">${u.toFixed(u < 10 ? 3 : 2)}</td></tr>`).join('')}
     </table>
   </section>
-  ${S.upcoming.filter((u) => !u.del).length ? `<section class="card rep"><h2>مدفوعات قادمة</h2><table class="tbl">${S.upcoming.filter((u) => !u.del).map((u) => `<tr><th>${esc(u.text)}${u.type ? ' <small>' + esc(typeAr(u.type)) + '</small>' : ''}</th><td>${u.amount ? money(u.amount) : '—'}</td></tr>`).join('')}</table></section>` : ''}`;
+  ${upcoming.length ? `<section class="card rep"><h2>مدفوعات قادمة</h2><table class="tbl up">${upcoming.map((u) => `<tr><th>${esc(u.text)}${u.type ? ' <small>' + esc(typeAr(u.type)) + '</small>' : ''}</th><td>${u.amount ? money(u.amount) : '—'}</td><td class="act-cell"><button type="button" class="link ${armed === u.id ? 'armed' : ''}" data-paid="${esc(u.id)}" ${armed === u.id ? 'data-sure="1"' : ''}>${armed === u.id ? 'تأكيد' : 'تم الدفع'}</button></td></tr>`).join('')}</table>
+    <p class="muted small">«تم الدفع» يشيلها من القائمة فقط. المبلغ نفسه يُسجّل في «شراء أو مصروف».</p></section>` : ''}`;
   $('#period', main).addEventListener('change', (e) => { period = e.target.value; viewReports(main); });
+  main.querySelectorAll('[data-paid]').forEach((b) => b.addEventListener('click', () => {
+    if (armed !== b.dataset.paid) { armed = b.dataset.paid; viewReports(main); return; }
+    armed = null;
+    const u = S.upcoming.find((x) => x.id === b.dataset.paid);
+    if (!u) return;
+    editRec('upcoming', u.id, { status: 'paid' }, 'دفعة قادمة تمّ دفعها: ' + (u.text || '')).done
+      .then(() => toast('تم', 'ok')).catch((e) => toast(errText(e), 'bad'));
+  }));
 }

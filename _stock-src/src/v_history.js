@@ -2,7 +2,7 @@
 import { S, isPartner, delRec } from './data.js';
 import * as M from './model.js';
 import { $, esc, fmtN, fmtSAR, fmtDate, fmtWhen, toast, errText } from './ui.js';
-import { ALL_COLOURS, KIND_AR, itemAr, typeAr, payerAr, swatch } from './const.js';
+import { ALL_COLOURS, KIND_AR, itemAr, typeAr, payerAr, placeAr, swatch } from './const.js';
 
 const FILTERS = [['all', 'الكل'], ['moves', 'الحركات'], ['sales', 'المبيعات'], ['counts', 'الجرد'], ['purchases', 'المشتريات', true], ['bank', 'البنك', true]];
 let shown = 120;
@@ -11,7 +11,7 @@ function summary(col, r) {
   if (col === 'moves') {
     const name = r.kind === 'scarf' ? r.item : itemAr(r.item);
     const what = r.src === 'purchase' ? 'من الشراء' : r.to === 'استهلاك الخياطة' ? 'استهلاك خياطة' : 'نقل';
-    return { icon: r.kind === 'scarf' ? swatch(r.item) : '<span class="ic">⇄</span>', title: `${what} ${fmtN(r.qty)} · ${esc(name)}`, sub: `من ${esc(r.from)} إلى ${esc(r.to)}${r.raw ? ' · خام' : ''}` };
+    return { icon: r.kind === 'scarf' ? swatch(r.item) : '<span class="ic">⇄</span>', title: `${what} ${fmtN(r.qty)} · ${esc(name)}`, sub: `من ${esc(placeAr(r.from))} إلى ${esc(placeAr(r.to))}${r.raw ? ' · خام' : ''}` };
   }
   if (col === 'sales') {
     const q = M.saleQty(r);
@@ -71,7 +71,7 @@ export function viewRecord(main, col, id) {
   const kv = [];
   const add = (k, v) => { if (v !== undefined && v !== null && v !== '') kv.push([k, v]); };
   add('التاريخ', fmtDate(r.date));
-  if (col === 'moves') { add('النوع', KIND_AR[r.kind]); add('الصنف', r.kind === 'scarf' ? r.item : itemAr(r.item)); add('العدد', fmtN(r.qty)); add('من', r.from); add('إلى', r.to); if (r.raw) add('التكلفة', 'خام: سعر الشال فقط'); }
+  if (col === 'moves') { add('النوع', KIND_AR[r.kind]); add('الصنف', r.kind === 'scarf' ? r.item : itemAr(r.item)); add('العدد', fmtN(r.qty)); add('من', placeAr(r.from)); add('إلى', placeAr(r.to)); if (r.raw) add('التكلفة', 'خام: سعر الشال فقط'); }
   if (col === 'sales') {
     add('القناة', r.channel); add('رقم الطلب', r.orderNo);
     add('الألوان', (r.lines || []).map((l) => `${l.colour} ×${fmtN(l.qty)}`).join('، '));
@@ -94,7 +94,7 @@ export function viewRecord(main, col, id) {
     add('الوصف', r.text); add('الصنف', r.item ? itemAr(r.item) : 'مصروف بدون صنف'); if (r.item) add('الكمية', fmtN(r.qty));
     add('المبلغ', fmtSAR(r.amount || 0)); add('الدفع من', payerAr(r.payer)); add('النوع', typeAr(r.type)); add('ملاحظة', r.remarks); if (r.sn) add('رقم في الإكسل', r.sn);
     const linked = S.moves.filter((m) => m.pid === r.id && !m.del);
-    if (linked.length) add('أثره على المخزون', linked.map((m) => `${m.kind === 'scarf' ? m.item : itemAr(m.item)} ${fmtN(m.qty)}: ${m.from} ← ${m.to}`).join('<br>'));
+    if (linked.length) add('أثره على المخزون', linked.map((m) => `${m.kind === 'scarf' ? m.item : itemAr(m.item)} ${fmtN(m.qty)}: ${placeAr(m.from)} ← ${placeAr(m.to)}`).join('<br>'));
   }
   if (col === 'bank') { add('المبلغ', fmtSAR(r.amount || 0)); add('الشريك', r.partner ? payerAr(r.partner) : ''); add('الوصف', r.text); add('ملاحظة', r.remarks); }
   add('ملاحظة', col !== 'purchases' && col !== 'bank' ? r.note : '');
