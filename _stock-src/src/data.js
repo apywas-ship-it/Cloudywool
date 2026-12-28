@@ -13,10 +13,13 @@ export const S = {
 };
 const listeners = new Set();
 export const onChange = (fn) => (listeners.add(fn), () => listeners.delete(fn));
-let raf = 0;
+// Redraw once per burst of updates. rAF pauses while a page is in the background, so a timer backs it up.
+let raf = 0, tmr = 0;
 function emit(what) {
-  if (raf) return;
-  raf = requestAnimationFrame(() => { raf = 0; for (const fn of listeners) fn(what); });
+  if (raf || tmr) return;
+  const run = () => { cancelAnimationFrame(raf); clearTimeout(tmr); raf = 0; tmr = 0; for (const fn of listeners) fn(what); };
+  raf = requestAnimationFrame(run);
+  tmr = setTimeout(run, 250);
 }
 window.addEventListener('online', () => { S.online = true; emit('net'); });
 window.addEventListener('offline', () => { S.online = false; emit('net'); });
