@@ -376,6 +376,7 @@ body{background:#FAF6EF;color:var(--ink)}
 .fs-pts::before{content:"";position:absolute;inset-inline:calc(50% - 98px);top:39px;border-top:1.5px dashed #C9A27A}
 .fs-pts i{position:relative;width:22px;height:22px;border-radius:50%;background:#FFFDF9;box-shadow:inset 0 0 0 5px #8C6544,0 0 0 6px rgba(201,162,122,.16)}
 .fs-pts i:nth-child(odd){transform:translateY(-5px)}
+.count span{font-size:15px;letter-spacing:.22em}
 </style>
 </head>
 <body class="v5">
@@ -395,9 +396,9 @@ body{background:#FAF6EF;color:var(--ink)}
 </section>
 </div>
 <section class="ways" id="ways" aria-labelledby="wH">
-  <header class="wh"><span class="en">Endless styles</span><h2 id="wH">أكثر من ١٠ طرق.. بقطعة وحدة</h2>
+  <header class="wh"><span class="en">How to wear</span><h2 id="wH">قطعة وحدة.. وطرق ما تنعد</h2>
     <p>وهذي البداية بس. كل طريقة لها خطوات مرسومة في دليل طرق اللبس.</p>
-    <div class="count"><b id="cnt"><bdi dir="ltr">١٠+</bdi></b><span>WAYS · ONE PIECE</span></div></header>
+    <div class="count"><span>ONE PIECE · ENDLESS WAYS</span></div></header>
   <div class="rail" id="rail"></div>
   <div class="prog" aria-hidden="true"><i id="pg"></i></div>
   
@@ -440,7 +441,7 @@ body{background:#FAF6EF;color:var(--ink)}
   <section class="fs fs-faq" id="fs-faq">
     <header class="fs-h"><span class="en">Questions</span><h2>أسئلة تتكرر</h2></header>
     <details><summary>وش العروض؟</summary><p>القطعة بـ ١٩٩ ر.س، وأي قطعتين بـ ٢٩٩ ر.س، يعني الثانية بـ ١٠٠.</p></details>
-    <details><summary>كم طريقة لبس فيه؟</summary><p>أكثر من ١٠ طرق، بخطوات مرسومة في دليل طرق اللبس، والباقي على ذوقك.</p></details>
+    <details><summary>وش طرق لبسه؟</summary><p>طرق ما تنعد. أشهرها بخطوات مرسومة في دليل طرق اللبس، والباقي على ذوقك.</p></details>
     <details><summary>كم مقاس الشال؟</summary><p>٢٣٠ × ١٠٨ سم.</p></details>
     <details><summary>وش سرّ الخروف اللي على الكم؟</summary><p>فيه سرّ الستايلات: بتقريب الجوال منه، تنفتح لك صفحة طرق اللبس بالخطوات.</p></details>
     <details><summary>كيف أعتني فيه؟</summary><p>تنظيف جاف فقط، بدون غسيل بالماء ولا مبيّض. يُحفظ مطوي في مكان جاف بعيد عن الشمس، ويُفضّل تنبيه المغسلة عن الشعار الجلدي.</p></details>
@@ -616,7 +617,7 @@ function pairUI(){const cs=pair.map(x=>find(x.b,x.p));
     s.querySelector('.sw').style.background=`linear-gradient(135deg,${hex(cs[i].b)} 0 55%,${CW.PAT[cs[i].p]} 55%)`; s.querySelector('b').textContent=nm(cs[i])});
   $$('#mode button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.mode===mode));
   $('#pp').textContent=mode===2?'٢٩٩ ر.س':'١٩٩ ر.س';
-  $('#ps').innerHTML=mode===2?'<s>٣٩٨ ر.س</s> · لونين من اختيارك':'أكثر من ١٠ طرق بقطعة وحدة';
+  $('#ps').innerHTML=mode===2?'<s>٣٩٨ ر.س</s> · لونين من اختيارك':'قطعة وحدة بطرق ما تنعد';
   $('#addBtn2').textContent=mode===2?'إضافة القطعتين':'إضافة للسلة';
   $('#sName').textContent=$('#pName').textContent=mode===2?nm(cs[0])+' + '+nm(cs[1]):nm(cs[0]);
   $('#sum small').textContent=mode===2?'القطعتين بـ ٢٩٩ ر.س':'١٩٩ ر.س · الثانية بـ ١٠٠';
