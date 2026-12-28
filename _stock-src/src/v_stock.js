@@ -53,7 +53,7 @@ function scarves(cfg, stock, ts, cm) {
     const bad = stock.places.some((p) => (stock.on.scarf[p]?.[tag] || 0) < 0);
     const lowFlag = tag !== ALL_COLOURS && !bad && total > 0 && total <= Number(cfg.scarfLow ?? 1);
     return `<tr class="${bad ? 'is-bad' : ''}">
-      <th class="name"><div>${swatch(tag)}<span class="nm">${esc(tag)}</span>${bad ? '<em class="tag bad">جرد</em>' : lowFlag ? '<em class="tag warn">قليل</em>' : ''}</div></th>
+      <th class="name"><div>${swatch(tag)}<span class="nm">${esc(tag)}</span></div>${bad ? '<em class="tag bad">جرد</em>' : lowFlag ? '<em class="tag warn">قليل</em>' : ''}</th>
       ${per.map((n) => `<td class="${n ? '' : 'z'}">${n ? fmtN(n) : '·'}</td>`).join('')}
       <td class="tot">${fmtN(total)}</td>
       ${dmgCell(stock, 'scarf', tag)}
@@ -84,7 +84,7 @@ function items(cfg, stock, kind, cm) {
     const lowFlag = !bad && total <= (Number(it.low) || 0);
     const unit = cm ? cm.u[it.key] || 0 : 0;
     return `<tr class="${bad ? 'is-bad' : ''}">
-      <th class="name"><div><span class="nm">${esc(itemAr(it.key))}</span>${bad ? '<em class="tag bad">جرد</em>' : lowFlag ? '<em class="tag warn">قليل</em>' : ''}</div>
+      <th class="name"><div><span class="nm">${esc(itemAr(it.key))}</span></div>${bad ? '<em class="tag bad">جرد</em>' : lowFlag ? '<em class="tag warn">قليل</em>' : ''}
         ${cm && unit ? `<small class="muted">${fmtSAR(unit)} للحبة · القيمة ${fmtSAR(Math.round(total * unit))}</small>` : ''}</th>
       ${per.map((n) => `<td class="${n ? '' : 'z'}">${n ? fmtN(n) : '·'}</td>`).join('')}
       <td class="tot">${fmtN(total)}</td>

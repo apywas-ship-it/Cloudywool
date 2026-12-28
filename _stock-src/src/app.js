@@ -72,6 +72,9 @@ export async function startApp(rootEl, user) {
         <button type="button" class="btn ghost" data-close>إلغاء</button>
       </div>
     </div>`;
+  // height of the top bar, so table headers can stick right under it
+  const setTopH = () => { const t = $('.top', root); if (t) document.documentElement.style.setProperty('--topH', t.getBoundingClientRect().height + 'px'); };
+  setTopH(); window.addEventListener('resize', setTopH);
   $('#plus', root).addEventListener('click', () => { $('#sheet', root).hidden = false; });
   $('#sheet', root).addEventListener('click', (e) => { if (e.target.closest('[data-close]')) $('#sheet', root).hidden = true; });
   startData(user, role);
