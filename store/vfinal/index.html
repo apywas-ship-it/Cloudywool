@@ -7,8 +7,8 @@
 <title>Cloudy Wool · التصميم النهائي</title>
 <meta name="theme-color" content="#F8F2E9">
 <link rel="icon" href="../img/mark.webp">
-<link rel="preload" as="image" href="../media/hero-phone-poster.jpg" media="(max-width:899px)">
-<link rel="preload" as="image" href="../media/hero-desk-poster.jpg" media="(min-width:900px)">
+<link rel="preload" as="image" href="../media/hero-phone-poster.jpg?v=3" media="(max-width:899px)">
+<link rel="preload" as="image" href="../media/hero-desk-poster.jpg?v=3" media="(min-width:900px)">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Jost:wght@300;400;500&family=Quicksand:wght@500;600&display=swap" rel="stylesheet">
 <style>
@@ -349,7 +349,7 @@ body{background:#FAF6EF;color:var(--ink)}
 .top{background:none;margin-top:-60px}
 .hdw:not(.stuck){background:transparent;box-shadow:none}
 .hero.hero-frame{display:block;min-height:0;height:clamp(560px,calc(100svh - var(--above,34px)),1000px);padding:0;overflow:hidden;
-  background:#EFE3D3 url(../media/hero-phone-poster.jpg) 50% 50%/cover no-repeat;
+  background:#EFE3D3 url(../media/hero-phone-poster.jpg?v=3) 50% 50%/cover no-repeat;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .hv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;pointer-events:none;background:transparent}
 .hv::-webkit-media-controls,.hv::-webkit-media-controls-start-playback-button,.hv::-webkit-media-controls-panel{display:none!important;-webkit-appearance:none}
@@ -360,7 +360,7 @@ body{background:#FAF6EF;color:var(--ink)}
 .hov .nw{white-space:nowrap}
 .hov .cta{margin-top:14px}
 @media(min-width:900px){
-  .hero.hero-frame{background-image:url(../media/hero-desk-poster.jpg)}
+  .hero.hero-frame{background-image:url(../media/hero-desk-poster.jpg?v=3)}
   .hov{top:0;left:auto;right:auto;inset-inline-start:max(5vw,calc((100% - 1240px)/2 + 16px));width:min(42vw,620px);
     align-items:flex-start;text-align:start;justify-content:center;padding:60px 0 30px}
   .hov .ar{font-size:clamp(42px,4.3vw,66px);max-width:9em;margin-top:10px}
@@ -585,7 +585,7 @@ const wayImg=k=>'../img/way-'+k+'.svg';
 /* 1 · the opening: one frame. One looping film (the 11 ways on the clouds), phone or desktop cut */
 const hv=$('#hv'), wide=matchMedia('(min-width:900px)');
 function film(){const k=wide.matches?'desk':'phone'; if(hv.dataset.k===k)return; hv.dataset.k=k;
-  hv.muted=true; hv.src='../media/hero-'+k+'.mp4'; play()}
+  hv.muted=true; hv.src='../media/hero-'+k+'.mp4?v=3'; play()}
 function play(){if(reduced)return; const p=hv.play(); if(p&&p.catch)p.catch(()=>{const go=()=>{removeEventListener('touchend',go);removeEventListener('click',go);hv.play().catch(()=>{})};
   addEventListener('touchend',go,{passive:true}); addEventListener('click',go)})}
 if(!reduced){film(); wide.addEventListener?wide.addEventListener('change',film):wide.addListener(film);
