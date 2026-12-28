@@ -2,7 +2,7 @@
 import { S, isPartner, addRec, editRec, newId } from './data.js';
 import * as M from './model.js';
 import { $, $$, esc, fmtN, fmtSAR, today, num, toast, errText } from './ui.js';
-import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, SEW_SINK, TO_FIX, itemAr, typeAr, payerAr, placeAr, swatch } from './const.js';
+import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, SEW_SINK, TO_FIX, itemAr, typeAr, payerAr, placeAr, swatch, sortColours } from './const.js';
 
 const go = (h) => { location.hash = h; };
 const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(label ?? v)}</option>`;
@@ -36,7 +36,7 @@ export function formSale(main, rec) {
     shipping: rec.shipping || '', box: rec.box || '', tissue: rec.tissue || '', pack: { ...(rec.pack || {}) }, packEdited: true,
     orderNo: rec.orderNo || '', note: rec.note || '', place: rec.place || MAIN,
   } : { date: today(), channel: 'سلة', lines: [{ colour: '', qty: 1 }], ret: false, price: '', payment: '', shipping: '', box: 'One-scarf box', tissue: '', pack: {}, packEdited: false, orderNo: '', note: '', place: MAIN, boxAuto: true };
-  const colours = [ALL_COLOURS, ...(cfg.colours || [])];
+  const colours = sortColours([ALL_COLOURS, ...(cfg.colours || [])]);
   const boxes = (cfg.items || []).filter((i) => i.group === 'pack' && /box/i.test(i.key));
   const tissues = (cfg.items || []).filter((i) => i.group === 'pack' && /Tissue/i.test(i.key));
   const packItems = (cfg.items || []).filter((i) => i.group === 'pack');
@@ -182,7 +182,7 @@ export function formMove(main, rec) {
     : { kind: 'scarf', item: ALL_COLOURS, qty: '', from: MAIN, to: '', date: today(), note: '', raw: false };
   const places = placesOf(cfg);
   const stock = stockNow(rec ? (m) => m.id !== rec.id : null);
-  const kindItems = (k) => k === 'scarf' ? [ALL_COLOURS, ...(cfg.colours || [])] : (cfg.items || []).filter((i) => i.group === k).map((i) => i.key);
+  const kindItems = (k) => k === 'scarf' ? sortColours([ALL_COLOURS, ...(cfg.colours || [])]) : (cfg.items || []).filter((i) => i.group === k).map((i) => i.key);
   const isStock = (p) => (cfg.places || []).find((x) => x.name === p)?.kind === 'stock';
 
   main.innerHTML = `${head(rec ? 'تعديل حركة' : 'نقل أو إخراج', rec ? '#rec/moves/' + rec.id : '#stock')}
@@ -283,7 +283,7 @@ export function formCount(main, rec) {
     const base = st.kind === 'scarf' ? [ALL_COLOURS, ...(cfg.colours || [])] : (cfg.items || []).filter((i) => i.group === st.kind).map((i) => i.key);
     const s = sys();
     for (const k of Object.keys(s)) if (!base.includes(k)) base.push(k);
-    return base;
+    return st.kind === 'scarf' ? sortColours(base) : base;
   }
   function fill() {
     const s = sys();

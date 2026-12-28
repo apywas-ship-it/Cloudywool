@@ -45,20 +45,51 @@ export const typeAr = (k) => TYPE_AR[k] || k || '—';
 export const PAYER_AR = { Abdulrahman: 'عبدالرحمن', Mohammed: 'محمد', Reem: 'ريم', Bank: 'حساب البنك' };
 export const payerAr = (k) => PAYER_AR[k] || k || '—';
 
-// Colour swatches for the scarf tags "scarf colour / pattern colour".
-const HEX = {
-  'أحمر ناري': '#E2471D', 'أحمر': '#A82630', 'ذهبي': '#C9A24B', 'أسود': '#1E1E1E', 'أخضر': '#2E6A3B',
-  'أزرق': '#2C59A0', 'كحلي': '#1C2846', 'عودي': '#4A2B24', 'بني': '#7A4A2C', 'عنابي': '#6A1C2C',
-  'تركوازي': '#27A6A3', 'أبيض': '#F3EFE7', 'فوشي': '#C2185B', 'باذنجاني': '#4A2146', 'فحمي': '#383A3D',
-  'بيج': '#D8C3A3', 'وردي': '#E8A0B0', 'رمادي': '#8E8E8E', 'برتقالي': '#E07A22', 'زيتي': '#5B6B2E', 'سماوي': '#7EC4E6',
+// Colour marks for the scarf tags "scarf colour / pattern colour", sampled from photos of
+// the real scarves. The same word can look different as the scarf body (soft, heathered)
+// and as the pattern (bright threads), so each part has its own map.
+const HEX_B = {
+  'أحمر': '#AE2331', 'أحمر ناري': '#E5532A', 'أخضر': '#42958D', 'أزرق': '#5F84B4', 'كحلي': '#3E4E70',
+  'عودي': '#6F483E', 'عنابي': '#86483E', 'بني': '#8A5A3A', 'بيج': '#968572', 'فحمي': '#514D47', 'ذهبي': '#DAA262',
 };
-export function hexOf(name) {
+const HEX_P = {
+  'ذهبي': '#DDA35F', 'أسود': '#1F1A1A', 'تركوازي': '#1F8487', 'أزرق': '#5B8DDC', 'أبيض': '#F3E7DD',
+  'أحمر': '#DD2F3C', 'عنابي': '#6E3037', 'لافندر': '#CC4069', 'أحمر ناري': '#E9542A', 'أخضر': '#2F8A7F',
+};
+const HEX = {
+  'أحمر ناري': '#E5532A', 'أحمر': '#AE2331', 'ذهبي': '#DAA262', 'أسود': '#1F1A1A', 'أخضر': '#42958D',
+  'أزرق': '#5F84B4', 'كحلي': '#3E4E70', 'عودي': '#6F483E', 'بني': '#8A5A3A', 'عنابي': '#86483E',
+  'تركوازي': '#1F8487', 'أبيض': '#F3E7DD', 'فوشي': '#C2185B', 'باذنجاني': '#4A2146', 'فحمي': '#514D47',
+  'بيج': '#968572', 'لافندر': '#CC4069', 'وردي': '#E8A0B0', 'رمادي': '#8E8E8E', 'برتقالي': '#E07A22', 'زيتي': '#5B6B2E', 'سماوي': '#7EC4E6',
+};
+// Scarves photographed one by one: their exact scarf and pattern colours.
+const TAG_HEX = {
+  'أحمر / ذهبي': ['#9E1A25', '#D9884D'], 'أحمر / أسود': ['#C62537', '#1F1414'], 'أحمر / تركوازي': ['#A92332', '#24897F'],
+  'أحمر / أزرق': ['#AE2131', '#5088D9'], 'أحمر / أبيض': ['#C32D28', '#F3E2D6'], 'كحلي / أحمر': ['#485981', '#E0373F'],
+  'كحلي / ذهبي': ['#334260', '#E2B06C'], 'أزرق / أحمر': ['#6587B1', '#CA365D'], 'أزرق / عنابي': ['#5980B6', '#6E3037'],
+  'أخضر / أسود': ['#42A6A1', '#0F1717'], 'أخضر / لافندر': ['#4F958D', '#D6436F'], 'أخضر / ذهبي': ['#206965', '#E0A662'],
+  'عنابي / ذهبي': ['#8B5351', '#D69C5A'], 'عنابي / أحمر': ['#823D2B', '#E8252B'], 'عودي / أحمر': ['#785042', '#E3213C'],
+  'عودي / أزرق': ['#66403B', '#6692DF'], 'فحمي / أحمر ناري': ['#514D47', '#F05425'], 'بيج / تركوازي': ['#968572', '#17808E'],
+};
+
+// Colours grouped by the scarf colour (the part before "/"): each group together,
+// groups and pattern colours in Arabic alphabetical order, «كل الألوان» first.
+export const baseOf = (tag) => String(tag || '').split('/')[0].trim();
+const patternOf = (tag) => String(tag || '').split('/').slice(1).join('/').trim();
+const arCmp = (a, b) => a.localeCompare(b, 'ar');
+export function sortColours(list) {
+  const out = [...new Set((list || []).filter(Boolean))];
+  return out.sort((a, b) => (a === ALL_COLOURS ? -1 : b === ALL_COLOURS ? 1 : arCmp(baseOf(a), baseOf(b)) || arCmp(patternOf(a), patternOf(b))));
+}
+export function hexOf(name, role = 'b') {
   const n = String(name || '').trim();
-  return HEX[n] || '#BFB3A3';
+  return (role === 'p' ? HEX_P[n] : HEX_B[n]) || HEX[n] || '#BFB3A3';
 }
 export function swatch(tag) {
   if (!tag) return '<span class="sw sw-none" aria-hidden="true"></span>';
   if (tag === ALL_COLOURS) return '<span class="sw sw-all" aria-hidden="true"></span>';
   const [a, b] = String(tag).split('/').map((s) => s.trim());
-  return `<span class="sw" aria-hidden="true" style="--a:${hexOf(a)};--b:${hexOf(b || a)}"></span>`;
+  const t = TAG_HEX[`${a} / ${b}`];
+  const ca = t ? t[0] : hexOf(a, 'b'), cb = t ? t[1] : hexOf(b || a, b ? 'p' : 'b');
+  return `<span class="sw" aria-hidden="true" style="--a:${ca};--b:${cb}"></span>`;
 }

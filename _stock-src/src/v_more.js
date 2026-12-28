@@ -4,7 +4,7 @@ import { auth } from './fb.js';
 import { S, isPartner, saveConfig, setRole, removeRole } from './data.js';
 import * as M from './model.js';
 import { $, esc, fmtN, fmtSAR, fmtDate, fmtWhen, today, num, toast, errText, busy } from './ui.js';
-import { ALL_COLOURS, KIND_AR, itemAr, typeAr, payerAr, swatch } from './const.js';
+import { ALL_COLOURS, KIND_AR, itemAr, typeAr, payerAr, swatch, sortColours } from './const.js';
 import { buildXlsx, download } from './xlsx.js';
 
 export function viewMore(main) {
@@ -46,7 +46,7 @@ export function exportAll() {
   const stockRows = [['النوع', 'الصنف', ...places, 'الكل', ...(cm ? ['تكلفة الوحدة', 'القيمة'] : [])]];
   for (const kind of ['scarf', 'supply', 'pack']) {
     const t = M.totals(stock.on[kind]);
-    const keys = kind === 'scarf' ? [ALL_COLOURS, ...(cfg.colours || [])] : (cfg.items || []).filter((i) => i.group === kind).map((i) => i.key);
+    const keys = kind === 'scarf' ? sortColours([ALL_COLOURS, ...(cfg.colours || [])]) : (cfg.items || []).filter((i) => i.group === kind).map((i) => i.key);
     for (const k of Object.keys(t.byItem)) if (!keys.includes(k)) keys.push(k);
     for (const k of keys) {
       const per = places.map((p) => stock.on[kind][p]?.[k] || 0);
@@ -119,7 +119,7 @@ export function viewSettings(main) {
   const snaps = cfg.sewing?.['Snap sewing']?.uses?.['Snaps (size 12)'] ?? money.bomQty?.['Snaps (size 12)'] ?? 5;
   main.innerHTML = `<div class="formhead"><a class="back" href="#more" aria-label="رجوع">→</a><h1>الإعدادات</h1></div>
   <section class="card"><h2>ألوان الشالات</h2>
-    <ul class="list">${(cfg.colours || []).map((c, i) => `<li class="row">${swatch(c)}<div class="row-main"><b>${esc(c)}</b></div><button class="link" type="button" data-rmc="${i}">إزالة</button></li>`).join('')}</ul>
+    <ul class="list">${sortColours(cfg.colours || []).map((c) => `<li class="row">${swatch(c)}<div class="row-main"><b>${esc(c)}</b></div><button class="link" type="button" data-rmc="${esc(c)}">إزالة</button></li>`).join('')}</ul>
     <form id="fc" class="form" novalidate>
       <div class="grid2"><div><label for="c1">لون الشال</label><input id="c1" name="c1" placeholder="مثلاً: عودي"></div><div><label for="c2">لون النقشة</label><input id="c2" name="c2" placeholder="مثلاً: أحمر ناري"></div></div>
       <button class="btn slim" type="submit">إضافة اللون</button>
@@ -148,7 +148,7 @@ export function viewSettings(main) {
   });
   main.querySelectorAll('[data-rmc]').forEach((b) => b.addEventListener('click', () => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'تأكيد'; return; }
-    const tag = S.cfg.colours[+b.dataset.rmc];
+    const tag = b.dataset.rmc;
     const next = { ...S.cfg, colours: S.cfg.colours.filter((c) => c !== tag) };
     saveConfig('main', next, 'إزالة لون من القائمة: ' + tag).done.then(() => toast('تمت الإزالة', 'ok')).catch((err) => toast(errText(err), 'bad'));
   }));

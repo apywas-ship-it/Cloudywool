@@ -114,7 +114,7 @@ button.link{background:none;border:0;padding:6px 0;font:inherit;font-size:14px;c
 .empty{padding:16px;text-align:center;color:var(--mute)}
 .sw{flex:0 0 auto;width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,var(--a) 0 50%,var(--b) 50% 100%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
 .sw-none{background:#fff;box-shadow:inset 0 0 0 1.5px var(--line)}
-.sw-all{background:conic-gradient(#A82630 0 25%,#C9A24B 0 50%,#2E6A3B 0 75%,#2C59A0 0)}
+.sw-all{background:conic-gradient(#AE2331 0 25%,#DAA262 0 50%,#42958D 0 75%,#5F84B4 0)}
 .check{display:flex;align-items:center;gap:8px;font-weight:400;font-size:15px;margin:10px 0}
 .check input{width:20px;height:20px;min-height:0;accent-color:var(--ink)}
 .foot{font-size:13px;text-align:center}
@@ -211,6 +211,7 @@ table.stk thead .tot{color:var(--brown)}
 table.stk tfoot th,table.stk tfoot td{font-weight:700;background:var(--soft);border-bottom:0;padding:10px 5px}
 table.stk tfoot th.name{padding-right:10px}
 table.stk tr.is-bad{background:var(--badbg)}
+table.stk tr.grp>th,table.stk tr.grp>td{border-top:1px solid #CDB89C}
 table.stk .tag{margin:0}
 table.stk .empty{padding:16px}
 .tbl.up td.act-cell{width:1%;padding-right:10px}

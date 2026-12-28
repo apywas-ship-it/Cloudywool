@@ -2,7 +2,7 @@
 import { S, isPartner } from './data.js';
 import * as M from './model.js';
 import { esc, fmtN, fmtDate, fmtSAR } from './ui.js';
-import { ALL_COLOURS, MAIN, TO_FIX, WASTE, itemAr, placeAr, swatch } from './const.js';
+import { ALL_COLOURS, MAIN, TO_FIX, WASTE, itemAr, placeAr, swatch, sortColours, baseOf } from './const.js';
 
 let tab = 'scarf';
 let showEmpty = false;
@@ -46,13 +46,16 @@ function scarves(cfg, stock, ts, cm) {
   const tags = [ALL_COLOURS, ...(cfg.colours || [])];
   const extra = Object.keys(ts.byItem).filter((t) => !tags.includes(t)); // colours no longer in the list
   const cols = columnsFor(stock, 'scarf');
-  const rows = [...tags, ...extra].map((tag) => {
+  let prev = null;
+  const rows = sortColours([...tags, ...extra]).map((tag) => {
     const total = ts.byItem[tag] || 0;
     const per = cols.map((p) => stock.on.scarf[p]?.[tag] || 0);
     if (!total && per.every((n) => !n) && !damaged(stock, 'scarf', tag) && !showEmpty) return '';
     const bad = stock.places.some((p) => (stock.on.scarf[p]?.[tag] || 0) < 0);
     const lowFlag = tag !== ALL_COLOURS && !bad && total > 0 && total <= Number(cfg.scarfLow ?? 1);
-    return `<tr class="${bad ? 'is-bad' : ''}">
+    const grp = prev !== null && baseOf(tag) !== prev;
+    prev = baseOf(tag);
+    return `<tr class="${[bad ? 'is-bad' : '', grp ? 'grp' : ''].filter(Boolean).join(' ')}">
       <th class="name"><div>${swatch(tag)}<span class="nm">${esc(tag)}</span></div>${bad ? '<em class="tag bad">جرد</em>' : lowFlag ? '<em class="tag warn">قليل</em>' : ''}</th>
       ${per.map((n) => `<td class="${n ? '' : 'z'}">${n ? fmtN(n) : '·'}</td>`).join('')}
       <td class="tot">${fmtN(total)}</td>
