@@ -191,3 +191,23 @@ details.pack summary span{font-weight:400;color:var(--mute)}
 .menu{display:flex;flex-direction:column;padding:4px 0;margin:12px 0}
 .menu a{padding:13px 16px;text-decoration:none;color:var(--ink);border-bottom:1px solid var(--line)}
 .menu a:last-child{border-bottom:0}
+
+/* stock tables: where each colour is, and its total */
+.tablewrap{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin-bottom:12px}
+table.stk{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+table.stk th,table.stk td{padding:9px 5px;border-bottom:1px solid var(--line);text-align:center;font-weight:400}
+table.stk thead th{font-size:12px;color:var(--mute);font-weight:500;background:var(--soft);padding:7px 5px;white-space:nowrap}
+table.stk th.name{text-align:right;padding-right:10px;width:46%}
+table.stk th.name>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+table.stk th.name .sw{width:20px;height:20px}
+table.stk th.name .nm{font-size:14px}
+table.stk th.name small{display:block;font-size:11px;margin-top:2px}
+table.stk td{font-weight:600}
+table.stk td.z{color:#CDBFAE;font-weight:400}
+table.stk .tot{color:var(--brown);font-weight:700;background:rgba(201,162,122,.08)}
+table.stk thead .tot{color:var(--brown)}
+table.stk tfoot th,table.stk tfoot td{font-weight:700;background:var(--soft);border-bottom:0;padding:10px 5px}
+table.stk tfoot th.name{padding-right:10px}
+table.stk tr.is-bad{background:var(--badbg)}
+table.stk .tag{margin:0}
+table.stk .empty{padding:16px}

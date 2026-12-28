@@ -43,29 +43,30 @@ export function viewStock(main) {
 }
 
 function scarves(cfg, stock, ts, cm) {
-  const places = stock.places.filter((p) => ts.byPlace[p]);
-  const others = places.filter((p) => p !== MAIN);
   const tags = [ALL_COLOURS, ...(cfg.colours || [])];
   const extra = Object.keys(ts.byItem).filter((t) => !tags.includes(t)); // colours no longer in the list
+  // columns: every place that has scarves now (the main store always)
+  const cols = stock.places.filter((p) => p === MAIN || Object.values(stock.on.scarf[p] || {}).some((n) => n));
   const rows = [...tags, ...extra].map((tag) => {
     const total = ts.byItem[tag] || 0;
-    const per = stock.places.map((p) => [p, stock.on.scarf[p]?.[tag] || 0]).filter(([, n]) => n);
-    if (!total && !per.length && !showEmpty) return '';
-    const atMain = stock.on.scarf[MAIN]?.[tag] || 0;
-    const rest = per.filter(([p]) => p !== MAIN).map(([p, n]) => `${esc(short(p))} ${fmtN(n)}`).join(' · ');
-    const bad = per.some(([, n]) => n < 0);
+    const per = cols.map((p) => stock.on.scarf[p]?.[tag] || 0);
+    if (!total && per.every((n) => !n) && !showEmpty) return '';
+    const bad = stock.places.some((p) => (stock.on.scarf[p]?.[tag] || 0) < 0);
     const lowFlag = tag !== ALL_COLOURS && !bad && total > 0 && total <= Number(cfg.scarfLow ?? 1);
-    return `<li class="row ${bad ? 'is-bad' : ''}">
-      ${swatch(tag)}
-      <div class="row-main"><b><span class="nm">${esc(tag)}</span>${bad ? '<em class="tag bad">جرد</em>' : lowFlag ? '<em class="tag warn">قليل</em>' : ''}</b>${rest ? `<small>${rest}</small>` : ''}</div>
-      <div class="row-num"><span class="n">${fmtN(atMain)}</span><small>${esc(MAIN)}</small></div>
-      <div class="row-num tot"><span class="n">${fmtN(total)}</span><small>الكل</small></div>
-    </li>`;
+    return `<tr class="${bad ? 'is-bad' : ''}">
+      <th class="name"><div>${swatch(tag)}<span class="nm">${esc(tag)}</span>${bad ? '<em class="tag bad">جرد</em>' : lowFlag ? '<em class="tag warn">قليل</em>' : ''}</div></th>
+      ${per.map((n) => `<td class="${n ? '' : 'z'}">${n ? fmtN(n) : '·'}</td>`).join('')}
+      <td class="tot">${fmtN(total)}</td>
+    </tr>`;
   }).join('');
   const unsplit = stock.on.scarf[MAIN]?.[ALL_COLOURS] || 0;
   return `
   ${unsplit > 0 ? `<div class="note">${fmtN(unsplit)} شال في ${esc(MAIN)} بدون تفصيل ألوان. الجرد القادم يوزعها على الألوان.</div>` : ''}
-  <ul class="list">${rows || '<li class="empty">لا يوجد شالات</li>'}</ul>
+  <div class="tablewrap"><table class="stk">
+    <thead><tr><th class="name">اللون</th>${cols.map((p) => `<th>${esc(short(p))}</th>`).join('')}<th class="tot">المجموع</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="${cols.length + 2}" class="empty">لا يوجد شالات</td></tr>`}</tbody>
+    <tfoot><tr><th class="name">المجموع</th>${cols.map((p) => `<td>${fmtN(ts.byPlace[p] || 0)}</td>`).join('')}<td class="tot">${fmtN(ts.all)}</td></tr></tfoot>
+  </table></div>
   <label class="check"><input type="checkbox" id="show-empty" ${showEmpty ? 'checked' : ''}> إظهار الألوان الفارغة</label>
   ${cm ? `<p class="muted small">سعر الشال بالتكلفة: ${fmtSAR(cm.scarf)} · التكلفة الكاملة للشال: ${fmtSAR(cm.bom)}</p>` : ''}`;
 }
@@ -74,19 +75,24 @@ function items(cfg, stock, kind, cm) {
   const list = (cfg.items || []).filter((i) => i.group === kind);
   const t = M.totals(stock.on[kind]);
   const extra = Object.keys(t.byItem).filter((k) => !list.find((i) => i.key === k)).map((k) => ({ key: k, low: 0 }));
+  const cols = stock.places.filter((p) => p === MAIN || Object.values(stock.on[kind][p] || {}).some((n) => n));
   const rows = [...list, ...extra].map((it) => {
     const total = t.byItem[it.key] || 0;
-    const per = stock.places.map((p) => [p, stock.on[kind][p]?.[it.key] || 0]).filter(([, n]) => n);
-    const bad = per.some(([, n]) => n < 0);
+    const per = cols.map((p) => stock.on[kind][p]?.[it.key] || 0);
+    const bad = stock.places.some((p) => (stock.on[kind][p]?.[it.key] || 0) < 0);
     const lowFlag = !bad && total <= (Number(it.low) || 0);
     const unit = cm ? cm.u[it.key] || 0 : 0;
-    return `<li class="row ${bad ? 'is-bad' : ''}">
-      <div class="row-main"><b><span class="nm">${esc(itemAr(it.key))}</span>${bad ? '<em class="tag bad">جرد</em>' : lowFlag ? '<em class="tag warn">قليل</em>' : ''}</b><small>${per.map(([p, n]) => `${esc(short(p))} ${fmtN(n)}`).join(' · ') || '—'}</small>
-      ${cm && unit ? `<small class="muted">${fmtSAR(unit)} للحبة · ${fmtSAR(Math.round(total * unit))}</small>` : ''}</div>
-      <div class="row-num tot"><span class="n">${fmtN(total)}</span><small>الكل</small></div>
-    </li>`;
+    return `<tr class="${bad ? 'is-bad' : ''}">
+      <th class="name"><div><span class="nm">${esc(itemAr(it.key))}</span>${bad ? '<em class="tag bad">جرد</em>' : lowFlag ? '<em class="tag warn">قليل</em>' : ''}</div>
+        ${cm && unit ? `<small class="muted">${fmtSAR(unit)} للحبة · القيمة ${fmtSAR(Math.round(total * unit))}</small>` : ''}</th>
+      ${per.map((n) => `<td class="${n ? '' : 'z'}">${n ? fmtN(n) : '·'}</td>`).join('')}
+      <td class="tot">${fmtN(total)}</td>
+    </tr>`;
   }).join('');
-  return `<ul class="list">${rows || '<li class="empty">لا يوجد</li>'}</ul>`;
+  return `<div class="tablewrap"><table class="stk">
+    <thead><tr><th class="name">الصنف</th>${cols.map((p) => `<th>${esc(short(p))}</th>`).join('')}<th class="tot">المجموع</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="${cols.length + 2}" class="empty">لا يوجد</td></tr>`}</tbody>
+  </table></div>`;
 }
 
 const SHORT = { 'قطب الدين الخياط': 'قطب الدين', 'سليم الخياط': 'سليم' };
