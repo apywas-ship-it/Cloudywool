@@ -15,10 +15,18 @@ export const S = {
 const listeners = new Set();
 export const onChange = (fn) => (listeners.add(fn), () => listeners.delete(fn));
 // Redraw once per burst of updates. rAF pauses while a page is in the background, so a timer backs it up.
-let raf = 0, tmr = 0;
+// A burst that holds new data reports the data (not only "saving…"), so the screen shows a save at once.
+const STATUS = ['net', 'pending', 'failed'];
+let raf = 0, tmr = 0, burst = [];
 function emit(what) {
+  burst.push(what);
   if (raf || tmr) return;
-  const run = () => { cancelAnimationFrame(raf); clearTimeout(tmr); raf = 0; tmr = 0; for (const fn of listeners) fn(what); };
+  const run = () => {
+    cancelAnimationFrame(raf); clearTimeout(tmr); raf = 0; tmr = 0;
+    const all = burst; burst = [];
+    const w = all.find((k) => !STATUS.includes(k)) || all[0];
+    for (const fn of listeners) fn(w);
+  };
   raf = requestAnimationFrame(run);
   tmr = setTimeout(run, 250);
 }
