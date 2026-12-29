@@ -86,7 +86,7 @@ export async function exportAll() {
     sheets.push({ name: 'الأرباح', rows: [['البند', ...months.map((m) => (m === 'all' ? 'من البداية' : m))],
       row('الشالات المباعة', (r) => r.pieces), row('الإيراد', (r) => r.revenue), row('تكلفة الشالات', (r) => r.scarfCost), row('التغليف', (r) => r.packUsed),
       row('رسوم البطاقة', (r) => r.fees), row('الشحن', (r) => r.ship), row('مجمل الربح', (r) => r.gross), row('حكومي', (r) => r.running.Government),
-      row('المتجر', (r) => r.running.Store), row('التسويق', (r) => r.running.Marketing), row('النقل', (r) => r.running.Logistic), row('أخرى', (r) => r.running.other),
+      row('المتجر', (r) => r.running.Store), row('التسويق', (r) => r.running.Marketing), row('التصوير', (r) => r.running.Photography), row('النقل', (r) => r.running.Logistic), row('أخرى', (r) => r.running.other),
       row('الهدايا والعينات', (r) => r.giftsCost), row('التالف', (r) => r.wasteCost), row('صافي الربح', (r) => r.net), row('الإيراد', (r) => r.revenue), row('كل المدفوعات', (r) => r.cashOut), row('الإيراد ناقص المدفوعات', (r) => r.cashLeft)] });
     const bal = M.balances(S.money, S.purchases, S.bank);
     sheets.push({ name: 'الشركاء', rows: [['الشريك', 'دفع', 'النسبة', 'المتفق', 'المفروض', 'التسوية'], ...bal.rows.map((b) => [payerAr(b.key), M.round2(b.paid), M.round2(b.pct), b.share, M.round2(b.should), M.round2(b.settle)])] });

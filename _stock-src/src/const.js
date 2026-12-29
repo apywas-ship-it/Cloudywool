@@ -66,7 +66,7 @@ export const KIND_AR = { scarf: 'الشالات', supply: 'المستلزمات'
 export const TYPE_AR = {
   Goods: 'بضاعة', Manufacturing: 'تصنيع', Purchases: 'مشتريات', Packging: 'تغليف', Branding: 'هوية وطباعة',
   Sample: 'عينات وتجارب', Logistic: 'نقل ومصاريف صغيرة', Marketing: 'تسويق', Store: 'المتجر والموقع',
-  Government: 'حكومي وتأسيس',
+  Government: 'حكومي وتأسيس', Photography: 'تصوير',
 };
 export const typeAr = (k) => TYPE_AR[k] || k || '—';
 

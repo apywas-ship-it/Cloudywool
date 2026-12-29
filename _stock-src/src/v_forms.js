@@ -511,7 +511,7 @@ export function formPurchase(main, rec) {
     ['خدمات (تكلفة فقط)', offered('cost')],
   ];
   const payers = Array.from(new Set([...(money.payers || []), ...(money.partners || []).map((p) => p.key)]));
-  const types = Array.from(new Set([...(money.types || []), ...Object.keys({ Goods: 1, Manufacturing: 1, Purchases: 1, Packging: 1, Branding: 1, Sample: 1, Logistic: 1, Marketing: 1, Store: 1, Government: 1 })]));
+  const types = Array.from(new Set([...(money.types || []), ...Object.keys({ Goods: 1, Manufacturing: 1, Purchases: 1, Packging: 1, Branding: 1, Sample: 1, Logistic: 1, Marketing: 1, Photography: 1, Store: 1, Government: 1 })]));
   main.innerHTML = `${head(rec ? 'تعديل شراء أو مصروف' : 'شراء أو مصروف', rec ? '#rec/purchases/' + rec.id : '#stock')}
   <form class="card form" id="f" novalidate>
     <label for="text">الوصف</label><input id="text" name="text" value="${esc(st.text)}" maxlength="120" placeholder="مثلاً: طقطق كرتون">

@@ -46,6 +46,7 @@ export function viewReports(main) {
       ${line('التأسيس (حكومي)', -r.running.Government)}
       ${line('المتجر والموقع', -r.running.Store)}
       ${line('التسويق', -r.running.Marketing)}
+      ${line('التصوير', -r.running.Photography)}
       ${line('النقل ومصاريف صغيرة', -r.running.Logistic)}
       ${line('عينات وتجارب وأخرى', -r.running.other)}
       ${line(`الهدايا والعينات (${fmtN(r.gifts)} شال)`, -r.giftsCost)}

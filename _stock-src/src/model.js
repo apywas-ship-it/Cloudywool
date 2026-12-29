@@ -233,7 +233,7 @@ export function saleCosts(cm, s) {
 }
 
 const inRange = (d, from, to) => (!from || d >= from) && (!to || d < to);
-const RUNNING = ['Government', 'Store', 'Marketing', 'Logistic'];
+const RUNNING = ['Government', 'Store', 'Marketing', 'Photography', 'Logistic'];
 
 export function pnl({ cfg, money, purchases, sales, moves, stock, from, to }) {
   const cm = costModel(money, purchases);
