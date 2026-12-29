@@ -89,6 +89,7 @@ button.link{background:none;border:0;padding:6px 0;font:inherit;font-size:14px;c
 .hero-num b{font-size:40px;line-height:1;font-weight:600;margin-left:8px}
 .hero-num span{color:var(--mute)}
 .hero-val{font-size:14px;color:var(--mute)} .hero-val b{color:var(--ink)}
+.hero-val.tabval{margin-top:-4px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{background:var(--soft);border-radius:99px;padding:3px 10px;font-size:14px;font-weight:600}
 .chip i{font-style:normal;font-weight:400;color:var(--mute)}

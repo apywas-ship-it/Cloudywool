@@ -33,7 +33,8 @@ export function viewStock(main) {
   <section class="hero card">
     <div class="hero-num"><b>${fmtN(ready)}</b><span>جاهز في المخزن</span></div>
     <div class="chips"><span class="chip"><i>المجموع</i> ${bdi(fmtN(ts.all))}</span>${others.map(([p, n]) => `<span class="chip"><i>${esc(placeAr(p))}</i> ${bdi(fmtN(n))}</span>`).join('')}</div>
-    ${value ? `<div class="hero-val">قيمة المخزون بالتكلفة: <b>${fmtSAR(Math.round(value.value))}</b></div>` : ''}
+    ${value ? `<div class="hero-val">تكلفة المخزون: <b>${fmtSAR(Math.round(value.value))}</b></div>
+    <div class="hero-val tabval">تكلفة ${{ scarf: 'الشالات', supply: 'المستلزمات', pack: 'التغليف' }[tab]}: <b>${fmtSAR(Math.round(value.parts[tab] || 0))}</b></div>` : ''}
   </section>
   ${neg.length ? `<div class="note bad">رصيد سالب: ${neg.slice(0, 4).map((a) => `${esc(a.kind === 'scarf' ? a.item : itemAr(a.item))} في ${esc(placeAr(a.place))} (${bdi(fmtN(a.n))})`).join('، ')}${neg.length > 4 ? '…' : ''}. يلزم تصحيح الحركة أو جرد المكان.</div>` : ''}
   ${low.length ? `<div class="note warn">قارب على النفاد: ${low.map((a) => `${esc(itemAr(a.item))} (${bdi(fmtN(a.n))})`).join('، ')}</div>` : ''}

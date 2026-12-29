@@ -4,7 +4,7 @@ import { S, onChange, startData, stopData, detectRole, ready, isPartner, importS
 import { $, esc, errText } from './ui.js';
 import { form } from './nav.js';
 import { viewStock } from './v_stock.js';
-import { viewHistory, viewRecord, canEdit } from './v_history.js';
+import { viewHistory, viewRecord, canEdit, keepHistoryPlace } from './v_history.js';
 import { viewReports } from './v_reports.js';
 import { viewMore, viewLog, viewUsers, viewSettings } from './v_more.js';
 import { formSale, formMove, formCount, formPurchase, formBank } from './v_forms.js';
@@ -117,6 +117,7 @@ function route() {
     if (!confirm('تجاهل البيانات المُدخلة؟')) { history.pushState(null, '', '#' + formOpen.replace(/\/$/, '')); return; }
   }
   form.dirty = false;
+  keepHistoryPlace(a);
   const tab = ['stock', 'history', 'reports', 'more'].includes(a) ? a : a === 'rec' ? 'history' : '';
   root.querySelectorAll('.tabbar [data-t]').forEach((el) => el.classList.toggle('on', el.dataset.t === tab));
   $('#title', root).textContent = TITLES[tab] || '';

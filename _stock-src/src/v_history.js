@@ -8,6 +8,11 @@ import { KIND_AR, itemAr, typeAr, payerAr, placeAr, swatch, nameOf, nameOfEmail 
 
 const FILTERS = [['all', 'الكل'], ['moves', 'الحركات'], ['sales', 'المبيعات'], ['counts', 'الجرد'], ['purchases', 'المشتريات', true], ['bank', 'البنك', true]];
 let shown = 120;
+// Where the list was when a record was opened (its filter and scroll), so going back returns to the same spot.
+// Kept while moving between that record and its edit form; any other screen forgets it.
+let back = null;
+export const historyBack = () => back?.hash || '#history';
+export function keepHistoryPlace(screen) { if (!['history', 'rec', 'edit'].includes(screen)) back = null; }
 
 function summary(col, r) {
   if (col === 'moves') {
@@ -63,6 +68,16 @@ export function viewHistory(main, params) {
   <ul class="list hist">${items || '<li class="empty">لا يوجد شيء بعد</li>'}</ul>
   ${total > shown ? `<button class="btn ghost" id="more">عرض المزيد (${fmtN(total - shown)})</button>` : ''}`;
   $('#more', main)?.addEventListener('click', () => { shown += 200; viewHistory(main, params); });
+  $('.hist', main)?.addEventListener('click', (e) => {
+    if (e.target.closest('a.hrow')) back = { hash: location.hash || '#history', y: window.scrollY };
+  });
+  // back from a record: the same spot in the same list
+  if (back && back.hash === (location.hash || '#history')) {
+    const y = back.y;
+    window.scrollTo(0, y);
+    requestAnimationFrame(() => window.scrollTo(0, y));
+  }
+  back = null;
 }
 
 export function canEdit(col, r) {
@@ -75,7 +90,7 @@ export function canEdit(col, r) {
 
 export function viewRecord(main, col, id) {
   const r = (S[col] || []).find((x) => x.id === id);
-  if (!r) { main.innerHTML = `<div class="card"><p>السجل غير موجود.</p><a href="#history">رجوع</a></div>`; return; }
+  if (!r) { main.innerHTML = `<div class="card"><p>السجل غير موجود.</p><a href="${esc(historyBack())}">رجوع</a></div>`; return; }
   const s = summary(col, r);
   const kv = [];
   const add = (k, v) => { if (v !== undefined && v !== null && v !== '') kv.push([k, v]); };
@@ -118,7 +133,7 @@ export function viewRecord(main, col, id) {
 
   const editable = canEdit(col, r);
   main.innerHTML = `
-  <div class="formhead"><a class="back" href="#history" aria-label="رجوع">→</a><h1>${s.title}</h1></div>
+  <div class="formhead"><a class="back" href="${esc(historyBack())}" aria-label="رجوع">→</a><h1>${s.title}</h1></div>
   <div class="card"><dl class="kv">${kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${typeof v === 'string' && v.includes('<br>') ? v.split('<br>').map(esc).join('<br>') : esc(v)}</dd>`).join('')}</dl></div>
   ${editable ? `<a class="btn" href="#edit/${esc(col)}/${esc(r.id)}">تعديل</a><button class="btn ghost danger" id="del" type="button">حذف</button>`
     : col === 'moves' && r.src === 'purchase' ? '<p class="muted small">هذه الحركة جزء من عملية شراء، وتُعدَّل من المشتريات.</p>'
@@ -129,6 +144,6 @@ export function viewRecord(main, col, id) {
     const title = s.title.replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/g, ' ');
     delRec(col, r.id, 'حذف: ' + title, { delMoves: col === 'purchases' ? linkedMoves(r.id) : [] });
     toast('تم الحذف', 'ok');
-    go('#history');
+    go(historyBack());
   });
 }
