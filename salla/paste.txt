@@ -1,0 +1,7 @@
+JS (تخصيص عن طريق JS):
+(function(){if(window.__cwLoader)return;window.__cwLoader=1;var s=document.createElement('script');s.src='https://cloudywool.net/salla/cw.js?h='+Math.floor(Date.now()/36e5);s.async=true;document.head.appendChild(s);})();
+
+CSS (تخصيص عن طريق الـ CSS):
+/* Cloudy Wool: the home page waits a moment for its own design (at most 2.5 seconds) */
+body.index:not(.cw-on) #main-content,body.index:not(.cw-on) .site-header,body.index:not(.cw-on) .store-header{animation:cwwait 2.5s steps(1,end) both}
+@keyframes cwwait{from{visibility:hidden}to{visibility:visible}}
