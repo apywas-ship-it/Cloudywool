@@ -9,11 +9,15 @@ export const WASTE = 'هدر';
 export const USED = 'مستخدم';
 export const TO_FIX = 'يحتاج إصلاح';
 export const RAW = 'خام';
+// The factory that sews for us (from 29 Dec 2026, in place of the two tailors).
+export const FACTORY = 'مصنع كيان';
 
 // Place names stay as stored; some are shown with a clearer word.
 const PLACE_AR = { 'هدر': 'تالف' };
 export const placeAr = (p) => PLACE_AR[p] || p;
 
+// A place in the settings can be retired ({ retired: true }), like a tailor we stopped working with: it stays
+// in the history and the stock sums, but forms and the stock table stop showing it unless it still holds something.
 // Places every setup has, added to the stored list when missing (name, kind, and the place it follows).
 const BUILT_IN = [[TO_FIX, 'stock', 'التصوير'], [RAW, 'stock', TO_FIX]];
 export function placesOf(cfg) {

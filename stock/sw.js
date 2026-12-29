@@ -1,6 +1,6 @@
-// Cloudy Wool stock: keeps the app's files for offline use. Version 48756b39db.
-const CACHE = 'cw-stock-48756b39db';
-const FILES = ["./","index.html","app.css?v=1fd57b8cbf","icon.png","mark.png","js/app-LNOYGGQ5.js"];
+// Cloudy Wool stock: keeps the app's files for offline use. Version 36d93cd5e0.
+const CACHE = 'cw-stock-36d93cd5e0';
+const FILES = ["./","index.html","app.css?v=1fd57b8cbf","icon.png","mark.png","js/app-UPY37LHK.js"];
 const FONTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

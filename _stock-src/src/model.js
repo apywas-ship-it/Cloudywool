@@ -30,6 +30,17 @@ export const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 export function stockPlaces(cfg) {
   return placesOf(cfg).filter((p) => p.kind === 'stock').map((p) => p.name);
 }
+// Whether a place holds anything (scarves, supplies or packaging).
+export function holdsStock(stock, place) {
+  return ['scarf', 'supply', 'pack'].some((k) => Object.values(stock?.on?.[k]?.[place] || {}).some((n) => n));
+}
+// Stock places a form offers: the active ones; retired ones only while they still hold something (so it can be
+// moved out or counted) when leftovers is on; and any place the record being edited already uses.
+export function formStockPlaces(cfg, stock, keep = [], leftovers = true) {
+  const out = placesOf(cfg).filter((p) => p.kind === 'stock' && (!p.retired || (leftovers && holdsStock(stock, p.name)))).map((p) => p.name);
+  for (const k of keep) if (k && !out.includes(k)) out.push(k);
+  return out;
+}
 export function outPlaces(cfg) {
   return placesOf(cfg).filter((p) => p.kind !== 'stock').map((p) => p.name);
 }

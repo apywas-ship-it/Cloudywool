@@ -2,7 +2,7 @@
 import { S, isPartner } from './data.js';
 import * as M from './model.js';
 import { esc, fmtN, fmtDate, fmtSAR, bdi } from './ui.js';
-import { ALL_COLOURS, MAIN, TO_FIX, WASTE, itemAr, placeAr, swatch, sortColours, baseOf } from './const.js';
+import { ALL_COLOURS, MAIN, TO_FIX, WASTE, FACTORY, itemAr, placeAr, swatch, sortColours, baseOf, placesOf } from './const.js';
 
 let tab = 'scarf';
 let showEmpty = false;
@@ -103,14 +103,15 @@ function items(cfg, stock, kind, cm) {
   </table></div>`;
 }
 
-// Places always shown as columns for each tab; any other place shows when it holds stock.
+// Places always shown as columns for each tab (unless retired); any other place shows when it holds stock.
 const FIXED = {
-  scarf: [MAIN, 'قطب الدين الخياط', 'سليم الخياط', 'التصوير', TO_FIX],
-  supply: [MAIN, 'قطب الدين الخياط', 'سليم الخياط'],
+  scarf: [MAIN, FACTORY, 'قطب الدين الخياط', 'سليم الخياط', 'التصوير', TO_FIX],
+  supply: [MAIN, FACTORY, 'قطب الدين الخياط', 'سليم الخياط'],
   pack: [MAIN, 'المطبعة'],
 };
 function columnsFor(stock, kind) {
-  return stock.places.filter((p) => (FIXED[kind] || [MAIN]).includes(p) || Object.values(stock.on[kind][p] || {}).some((n) => n));
+  const retired = new Set(placesOf(S.cfg).filter((p) => p.retired).map((p) => p.name));
+  return stock.places.filter((p) => ((FIXED[kind] || [MAIN]).includes(p) && !retired.has(p)) || Object.values(stock.on[kind][p] || {}).some((n) => n));
 }
 
 const damaged = (stock, kind, item) => stock.flows[kind]?.[WASTE]?.[item] || 0;

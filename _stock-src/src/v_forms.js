@@ -4,12 +4,14 @@ import * as M from './model.js';
 import { $, $$, esc, fmtN, fmtSAR, today, maxDate, isDate, num, toast, bdi } from './ui.js';
 import { go } from './nav.js';
 import {
-  ALL_COLOURS, MAIN, SUPPLIER, GIFTS, SEW_SINK, TO_FIX, RAW, WASTE, itemAr, typeAr, payerAr, placeAr, swatch, sortColours, placesOf,
+  ALL_COLOURS, MAIN, SUPPLIER, GIFTS, SEW_SINK, TO_FIX, RAW, WASTE, FACTORY, itemAr, typeAr, payerAr, placeAr, swatch, sortColours, placesOf,
 } from './const.js';
 
 const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(label ?? v)}</option>`;
 // Places offered in the forms: not the system ones; the helper doesn't take stock from the supplier.
-const formPlaces = (cfg) => placesOf(cfg).filter((p) => !p.system && (isPartner() || p.name !== SUPPLIER)).map((p) => p.name);
+// Places a move can use. Retired places only as a source, and only while they still hold something.
+const formPlaces = (cfg, stock, leftovers) => placesOf(cfg).filter((p) => !p.system && (isPartner() || p.name !== SUPPLIER)
+  && (!p.retired || (leftovers && M.holdsStock(stock, p.name)))).map((p) => p.name);
 const isStockPlace = (cfg, p) => placesOf(cfg).find((x) => x.name === p)?.kind === 'stock';
 const stockWithout = ({ moveId, saleId, countId, pid } = {}) => M.computeStock({
   cfg: S.cfg,
@@ -166,7 +168,7 @@ export function formSale(main, rec) {
     <details class="pack" id="packbox"><summary>التغليف المخصوم من المخزون <span id="packsum"></span></summary><div id="packlist"></div></details>
     <div class="grid2">
       <div><label for="date">التاريخ</label>${dateInput(st.date)}</div>
-      <div><label for="place">يُخصم من</label><select id="place" name="place">${M.stockPlaces(cfg).map((p) => opt(p, placeAr(p), st.place)).join('')}</select></div>
+      <div><label for="place">يُخصم من</label><select id="place" name="place">${M.formStockPlaces(cfg, stock, [st.place]).map((p) => opt(p, placeAr(p), st.place)).join('')}</select></div>
     </div>
     <label for="orderNo">رقم الطلب <small id="ordhint">${st.channel === 'سلة' ? '(مطلوب لطلبات سلة)' : '(اختياري)'}</small></label><input id="orderNo" name="orderNo" dir="ltr" value="${esc(st.orderNo)}" maxlength="40">
     <label for="note">ملاحظة</label><input id="note" name="note" value="${esc(st.note)}" maxlength="200">
@@ -264,31 +266,33 @@ export function formSale(main, rec) {
 }
 
 // ---------------------------------------------------------------- move
+// Quick buttons, shown only when both places are on offer (the old tailors' ones: only to take back what they still hold).
 const SALEEM = 'سليم الخياط', QUTB = 'قطب الدين الخياط';
 const PRESETS = {
-  scarf: [['تسليم لسليم', MAIN, SALEEM], ['استلام من سليم', SALEEM, MAIN], ['تسليم لقطب الدين', MAIN, QUTB], ['استلام من قطب الدين', QUTB, MAIN],
-    ['يحتاج إصلاح', MAIN, TO_FIX], ['تم إصلاحه', TO_FIX, MAIN], ['للإصلاح عند سليم', TO_FIX, SALEEM], ['للإصلاح عند قطب الدين', TO_FIX, QUTB],
-    ['خام', MAIN, RAW], ['خام لسليم', RAW, SALEEM], ['خام لقطب الدين', RAW, QUTB],
+  scarf: [['تسليم لمصنع كيان', MAIN, FACTORY], ['استلام من مصنع كيان', FACTORY, MAIN],
+    ['تسليم لسليم', MAIN, SALEEM], ['استلام من سليم', SALEEM, MAIN], ['تسليم لقطب الدين', MAIN, QUTB], ['استلام من قطب الدين', QUTB, MAIN],
+    ['يحتاج إصلاح', MAIN, TO_FIX], ['تم إصلاحه', TO_FIX, MAIN], ['للإصلاح عند مصنع كيان', TO_FIX, FACTORY], ['للإصلاح عند سليم', TO_FIX, SALEEM], ['للإصلاح عند قطب الدين', TO_FIX, QUTB],
+    ['خام', MAIN, RAW], ['خام لمصنع كيان', RAW, FACTORY], ['خام لسليم', RAW, SALEEM], ['خام لقطب الدين', RAW, QUTB],
     ['للتصوير', MAIN, 'التصوير'], ['رجوع من التصوير', 'التصوير', MAIN], ['هدية أو عينة', MAIN, GIFTS], ['تالف أو مفقود', MAIN, WASTE]],
-  supply: [['تسليم لقطب الدين', MAIN, QUTB], ['تسليم لسليم', MAIN, SALEEM], ['استلام من قطب الدين', QUTB, MAIN], ['استلام من سليم', SALEEM, MAIN], ['تالف', MAIN, WASTE]],
+  supply: [['تسليم لمصنع كيان', MAIN, FACTORY], ['استلام من مصنع كيان', FACTORY, MAIN], ['تسليم لقطب الدين', MAIN, QUTB], ['تسليم لسليم', MAIN, SALEEM], ['استلام من قطب الدين', QUTB, MAIN], ['استلام من سليم', SALEEM, MAIN], ['تالف', MAIN, WASTE]],
   pack: [['للمطبعة', MAIN, 'المطبعة'], ['من المطبعة', 'المطبعة', MAIN], ['استخدام آخر', MAIN, 'مستخدم'], ['تالف', MAIN, WASTE]],
 };
 export function formMove(main, rec) {
   const cfg = S.cfg;
   const st = rec ? { kind: rec.kind, lines: M.moveLines(rec).map((l) => ({ ...l })), from: rec.from, to: rec.to, date: rec.date, note: rec.note || '', raw: !!rec.raw }
     : { kind: 'scarf', lines: [], from: MAIN, to: '', date: today(), note: '', raw: false };
-  const places = formPlaces(cfg);
-  if (rec && !places.includes(rec.from)) places.push(rec.from);
-  if (rec && rec.to && !places.includes(rec.to)) places.push(rec.to);
   const stock = stockWithout({ moveId: rec?.id });
+  const fromPlaces = formPlaces(cfg, stock, true), toPlaces = formPlaces(cfg, stock, false);
+  if (rec && !fromPlaces.includes(rec.from)) fromPlaces.push(rec.from);
+  if (rec && rec.to && !toPlaces.includes(rec.to)) toPlaces.push(rec.to);
 
   main.innerHTML = `${head(rec ? 'تعديل حركة' : 'نقل أو إخراج', rec ? '#rec/moves/' + rec.id : '#stock')}
   <form class="card form" id="f" novalidate>
     ${rec ? '' : seg('kind', [['scarf', 'الشالات'], ['supply', 'المستلزمات'], ['pack', 'التغليف']], st.kind)}
     <div class="presets" id="presets"></div>
     <div class="grid2">
-      <div><label for="from">من</label><select id="from" name="from">${places.map((p) => opt(p, placeAr(p), st.from)).join('')}</select></div>
-      <div><label for="to">إلى</label><select id="to" name="to"><option value="">اختيار</option>${places.map((p) => opt(p, placeAr(p), st.to)).join('')}</select></div>
+      <div><label for="from">من</label><select id="from" name="from">${fromPlaces.map((p) => opt(p, placeAr(p), st.from)).join('')}</select></div>
+      <div><label for="to">إلى</label><select id="to" name="to"><option value="">اختيار</option>${toPlaces.map((p) => opt(p, placeAr(p), st.to)).join('')}</select></div>
     </div>
     <div class="pickhead"><label id="picklabel"></label><button type="button" class="chip-btn" id="takeall" hidden></button></div>
     <div id="pick"></div>
@@ -300,7 +304,7 @@ export function formMove(main, rec) {
   </form>`;
   const f = $('#f', main);
   function drawPresets() {
-    $('#presets', f).innerHTML = (PRESETS[st.kind] || []).filter(([, a, b]) => places.includes(a) && places.includes(b))
+    $('#presets', f).innerHTML = (PRESETS[st.kind] || []).filter(([, a, b]) => fromPlaces.includes(a) && toPlaces.includes(b))
       .map(([l, a, b]) => `<button type="button" class="chip-btn ${st.from === a && st.to === b ? 'on' : ''}" data-from="${esc(a)}" data-to="${esc(b)}">${esc(l)}</button>`).join('');
   }
   function drawPick() {
@@ -365,7 +369,7 @@ export function formMove(main, rec) {
 export function formCount(main, rec) {
   const cfg = S.cfg;
   const st = rec ? { kind: rec.kind, place: rec.place, date: rec.date, note: rec.note || '' } : { kind: 'scarf', place: MAIN, date: today(), note: '' };
-  const places = M.stockPlaces(cfg);
+  const places = M.formStockPlaces(cfg, stockWithout({ countId: rec?.id }), [st.place]);
   main.innerHTML = `${head(rec ? 'تعديل جرد' : 'جرد', rec ? '#rec/counts/' + rec.id : '#stock')}
   <form class="card form" id="f" novalidate>
     ${rec ? '' : seg('kind', [['scarf', 'الشالات'], ['supply', 'المستلزمات'], ['pack', 'التغليف']], st.kind)}
@@ -516,7 +520,7 @@ export function formPurchase(main, rec) {
       <div><label for="amount">المبلغ</label><input id="amount" name="amount" type="text" inputmode="decimal" dir="ltr" value="${esc(st.amount ?? '')}" placeholder="ر.س"></div>
     </div>
     <small class="hint" id="qhint"></small>
-    <div id="placebox"><label for="place">الاستلام في</label><select id="place" name="place">${M.stockPlaces(cfg).map((p) => opt(p, placeAr(p), st.place || MAIN)).join('')}</select></div>
+    <div id="placebox"><label for="place">الاستلام في</label><select id="place" name="place">${M.formStockPlaces(cfg, null, [st.place || MAIN], false).map((p) => opt(p, placeAr(p), st.place || MAIN)).join('')}</select></div>
     <div id="sewbox" class="note" hidden></div>
     <div class="grid2">
       <div><label for="payer">الدفع من</label><select id="payer" name="payer">${payers.map((p) => opt(p, payerAr(p), st.payer)).join('')}${!payers.includes(st.payer) && st.payer ? opt(st.payer, st.payer, st.payer) : ''}</select></div>
