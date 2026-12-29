@@ -377,6 +377,7 @@ body{background:#FAF6EF;color:var(--ink)}
 .fs-pts i{position:relative;width:22px;height:22px;border-radius:50%;background:#FFFDF9;box-shadow:inset 0 0 0 5px #8C6544,0 0 0 6px rgba(201,162,122,.16)}
 .fs-pts i:nth-child(odd){transform:translateY(-5px)}
 .count span{font-size:15px;letter-spacing:.22em}
+#swapChip{position:relative;inset:auto;z-index:3;margin:8px auto 4px;width:fit-content;cursor:pointer}
 </style>
 </head>
 <body class="v5">
@@ -397,7 +398,7 @@ body{background:#FAF6EF;color:var(--ink)}
 </div>
 <section class="ways" id="ways" aria-labelledby="wH">
   <header class="wh"><span class="en">How to wear</span><h2 id="wH">قطعة وحدة.. وطرق ما تنعد</h2>
-    <p>وهذي البداية بس. كل طريقة لها خطوات مرسومة في دليل طرق اللبس.</p>
+    <p>وهذي البداية بس. كل طريقة لها خطوات مرسومة داخل الخروف.</p>
     <div class="count"><span>ONE PIECE · ENDLESS WAYS</span></div></header>
   <div class="rail" id="rail"></div>
   <div class="prog" aria-hidden="true"><i id="pg"></i></div>
@@ -410,7 +411,8 @@ body{background:#FAF6EF;color:var(--ink)}
     <div class="left">
       <div class="stage" id="stage"><span class="shadow"></span><div id="figBox"></div>
         <div class="photo" id="photo"><img id="phImg" alt=""></div>
-        <div class="swap" id="swapChip"><img id="swImg" alt=""><span id="swTxt">صورة القماش</span></div></div>
+        </div>
+      <div class="swap" id="swapChip" role="button" tabindex="0"><img id="swImg" alt=""><span id="swTxt">صورة القماش</span></div>
     </div>
     <div class="ctrl"><div class="slots" id="slots"><button class="slot" data-slot="0" aria-pressed="true"><span class="sw"></span><span class="t"><small>القطعة الأولى · ١٩٩ ر.س</small><b></b></span></button><button class="slot" data-slot="1" aria-pressed="false"><span class="sw"></span><span class="t"><small>الثانية · ١٠٠ ر.س</small><b></b></span></button></div>
       <div class="dial" id="dial"><svg class="arc" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M8 88 A42 74 0 0 1 92 88"/></svg><div class="read"><small>لون الشال</small><b id="bName"></b></div></div>
@@ -436,12 +438,12 @@ body{background:#FAF6EF;color:var(--ink)}
     </div>
   </section>
   <section class="fs fs-gift" id="fs-gift">
-    <div class="box"><img src="../img/box.jpg" alt="علبة الهدية"><div class="tx"><span class="en">Ready as a gift</span><h3>تجي جاهزة للإهداء</h3><p>علبة أنيقة، وبداخلها بطاقة الحكاية وبطاقة العناية.</p></div></div>
+    <div class="box"><img src="../img/box.jpg" alt="علبة الهدية"><div class="tx"><span class="en">Ready as a gift</span><h3>تجي جاهزة للإهداء</h3><p>علبة أنيقة، وبداخلها غيمة دافية.</p></div></div>
   </section>
   <section class="fs fs-faq" id="fs-faq">
     <header class="fs-h"><span class="en">Questions</span><h2>أسئلة تتكرر</h2></header>
     <details><summary>وش العروض؟</summary><p>القطعة بـ ١٩٩ ر.س، وأي قطعتين بـ ٢٩٩ ر.س، يعني الثانية بـ ١٠٠.</p></details>
-    <details><summary>وش طرق لبسه؟</summary><p>طرق ما تنعد. أشهرها بخطوات مرسومة في دليل طرق اللبس، والباقي على ذوقك.</p></details>
+    <details><summary>وش طرق لبسه؟</summary><p>طرق ما تنعد. أشهرها بخطوات مرسومة داخل الخروف، والباقي على ذوقك.</p></details>
     <details><summary>كم مقاس الشال؟</summary><p>٢٣٠ × ١٠٨ سم.</p></details>
     <details><summary>وش سرّ الخروف اللي على الكم؟</summary><p>فيه سرّ الستايلات: بتقريب الجوال منه، تنفتح لك صفحة طرق اللبس بالخطوات.</p></details>
     <details><summary>كيف أعتني فيه؟</summary><p>تنظيف جاف فقط، بدون غسيل بالماء ولا مبيّض. يُحفظ مطوي في مكان جاف بعيد عن الشمس، ويُفضّل تنبيه المغسلة عن الشعار الجلدي.</p></details>
