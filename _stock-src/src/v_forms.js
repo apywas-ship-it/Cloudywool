@@ -501,12 +501,14 @@ export const linkedMoves = (pid) => S.moves.filter((m) => m.pid === pid && !m.de
 export function formPurchase(main, rec) {
   const cfg = S.cfg, money = S.money || {};
   const st = rec ? { ...rec } : { date: today(), text: '', item: '', qty: '', amount: '', payer: (money.partners || [])[0]?.key || '', type: '', place: MAIN, remarks: '' };
+  // retired items (like the two old sewing services) only when the record being edited uses them
+  const offered = (group) => (cfg.items || []).filter((i) => i.group === group && i.key !== 'Scarf' && (!i.retired || i.key === st.item)).map((i) => [i.key, itemAr(i.key)]);
   const groups = [
     ['مصروف بدون صنف', [['', 'مصروف (بدون صنف)']]],
     ['شالات', [['Scarf', itemAr('Scarf')]]],
-    ['مستلزمات', (cfg.items || []).filter((i) => i.group === 'supply').map((i) => [i.key, itemAr(i.key)])],
-    ['تغليف', (cfg.items || []).filter((i) => i.group === 'pack').map((i) => [i.key, itemAr(i.key)])],
-    ['خدمات (تكلفة فقط)', (cfg.items || []).filter((i) => i.group === 'cost' && i.key !== 'Scarf').map((i) => [i.key, itemAr(i.key)])],
+    ['مستلزمات', offered('supply')],
+    ['تغليف', offered('pack')],
+    ['خدمات (تكلفة فقط)', offered('cost')],
   ];
   const payers = Array.from(new Set([...(money.payers || []), ...(money.partners || []).map((p) => p.key)]));
   const types = Array.from(new Set([...(money.types || []), ...Object.keys({ Goods: 1, Manufacturing: 1, Purchases: 1, Packging: 1, Branding: 1, Sample: 1, Logistic: 1, Marketing: 1, Store: 1, Government: 1 })]));

@@ -3,7 +3,7 @@
 //  - stock = last count of a place + moves, sales and purchases recorded after that count
 //  - unit cost = everything paid for an item / quantity bought
 //  - scarf cost in sales and gifts = full cost of one scarf (BOM)
-import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, WASTE, USED, TO_FIX, RAW, placesOf } from './const.js';
+import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, WASTE, USED, TO_FIX, RAW, REPLACES, placesOf } from './const.js';
 
 const live = (arr) => (arr || []).filter((r) => r && !r.del);
 const DATE_RE = /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -207,7 +207,8 @@ export function unitCosts(purchases) {
 export function costModel(money, purchases) {
   const u = unitCosts(purchases);
   const bomQty = money?.bomQty || {};
-  const bom = Object.entries(bomQty).reduce((a, [k, n]) => a + (u[k] || 0) * Number(n || 0), 0);
+  const unit = (k) => u[k] || (REPLACES[k] || []).reduce((a, r) => a + (u[r] || 0), 0);
+  const bom = Object.entries(bomQty).reduce((a, [k, n]) => a + unit(k) * Number(n || 0), 0);
   const scarf = u['Scarf'] || 0;
   const boxPrint = u['Box printing (per box)'] || 0;
   const extrasPerBox = boxPrint + u.__tissueAvg + (u['Sticker - inside'] || 0) + (u['Sticker - outside'] || 0) + (u['Story card'] || 0);

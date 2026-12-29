@@ -159,7 +159,7 @@ export function viewUsers(main) {
 
 export function viewSettings(main) {
   const cfg = JSON.parse(JSON.stringify(S.cfg || {})), money = JSON.parse(JSON.stringify(S.money || {}));
-  const snaps = cfg.sewing?.['Snap sewing']?.uses?.['Snaps (size 12)'] ?? money.bomQty?.['Snaps (size 12)'] ?? 5;
+  const snaps = cfg.sewing?.['Full sewing']?.uses?.['Snaps (size 12)'] ?? cfg.sewing?.['Snap sewing']?.uses?.['Snaps (size 12)'] ?? money.bomQty?.['Snaps (size 12)'] ?? 5;
   const channels = cfg.channels || ['سلة', 'أوفلاين'];
   main.innerHTML = `<div class="formhead"><a class="back" href="#more" aria-label="رجوع">→</a><h1>الإعدادات</h1></div>
   <section class="card"><h2>ألوان الشالات</h2>
@@ -223,7 +223,7 @@ export function viewSettings(main) {
     const c2 = JSON.parse(JSON.stringify(S.cfg));
     c2.scarfLow = lowScarf;
     for (const inp of f.querySelectorAll('[data-low]')) { const it = c2.items.find((i) => i.key === inp.dataset.low); if (it) it.low = num(inp.value) || 0; }
-    if (c2.sewing?.['Snap sewing']?.uses) c2.sewing['Snap sewing'].uses['Snaps (size 12)'] = sn;
+    for (const k of ['Full sewing', 'Snap sewing']) if (c2.sewing?.[k]?.uses?.['Snaps (size 12)'] !== undefined) c2.sewing[k].uses['Snaps (size 12)'] = sn;
     const m2 = JSON.parse(JSON.stringify(S.money || {}));
     m2.breakEven = be; m2.cardFee = fee / 100; m2.bomQty = { ...(m2.bomQty || {}), 'Snaps (size 12)': sn };
     const shares = [...f.querySelectorAll('[data-share]')].map((i) => num(i.value) / 100);
