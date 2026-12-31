@@ -239,7 +239,7 @@ function partnersTab({ mon, range, now, when, at, label }) {
 
   <section class="card rep">
     <h2>التسويات المسجلة <small>${esc(label)}</small></h2>
-    ${inPeriod.length ? `<ul class="list">${inPeriod.map((x) => { const p = M.settleParts(x); return `<li><a class="hrow" href="#rec/bank/${esc(x.id)}"><span class="ic">⇄</span><div class="row-main"><b>من ${esc(partyAr(p.from))} إلى ${esc(partyAr(p.to))}</b><small>${fmtDate(x.date)}${x.remarks ? ' · ' + esc(x.remarks) : ''}</small></div><span class="amt">${fmtSAR(p.amount)}</span></a></li>`; }).join('')}</ul>` : '<p class="muted">لا توجد تسويات في هذه الفترة.</p>'}
+    ${inPeriod.length ? `<ul class="list">${inPeriod.map((x) => { const p = M.settleParts(x); return `<li><a class="hrow" href="#rec/bank/${esc(x.id)}"><span class="ic">⇄</span><div class="row-main"><b>من ${esc(partyAr(p.from))} إلى ${esc(partyAr(p.to))}</b><small>${fmtDate(x.date)}${[x.text && x.text !== 'تسوية' ? x.text : '', x.remarks || ''].filter(Boolean).map((t) => ' · ' + esc(t)).join('')}</small></div><span class="amt">${fmtSAR(p.amount)}</span></a></li>`; }).join('')}</ul>` : '<p class="muted">لا توجد تسويات في هذه الفترة.</p>'}
     <a class="btn slim ghost" href="#new/settle">تسجيل تسوية</a>
   </section>
 

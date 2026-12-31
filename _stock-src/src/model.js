@@ -761,7 +761,7 @@ export function partnerBooks(money, purchases, bank) {
   for (const b of live(bank)) {
     const a = Number(b.amount) || 0, r = by[b.partner];
     bankBalance += a;
-    if (b.type === 'settle' && (a > 0 || !b.pair)) settlements.push(b);
+    if (isSettle(b) && (a > 0 || !b.pair)) settlements.push(b);
     if (b.pair) { if (r) { if (a > 0) r.paidPartner += a; else r.fromPartner -= a; } continue; }
     if (r) { if (a >= 0) r.deposited += a; else r.fromBank -= a; } else if (a < 0) bankOut -= a; else bankIn += a;
   }
@@ -773,6 +773,8 @@ export function partnerBooks(money, purchases, bank) {
   return { rows, total, spent, bankPaid, otherPaid, bankBalance, bankOut, bankIn, gap, byPayer, settlements };
 }
 
+// A settlement: recorded as one, or any money from the bank to a partner (paying them back offsets what they put in).
+export const isSettle = (b) => b.type === 'settle' || (!!b.partner && Number(b.amount) < 0);
 // A settlement record as «from → to, amount». A bank record with a partner is a transfer between that
 // partner and the bank; a pair is a transfer between two partners.
 export function settleParts(b) {
