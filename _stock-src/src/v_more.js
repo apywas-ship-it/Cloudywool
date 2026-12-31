@@ -54,7 +54,8 @@ export async function exportAll() {
   const stock = M.computeStock({ cfg, moves: S.moves, sales: S.sales, counts: S.counts });
   const places = stock.places;
   const live = (a) => (a || []).filter((r) => !r.del).sort((a, b) => (a.date === b.date ? a.atMs - b.atMs : a.date < b.date ? -1 : 1));
-  const cm = isPartner() && S.money ? M.costModel(S.money, S.purchases) : null;
+  const cm = isPartner() && S.money ? M.valuation({ cfg, money: S.money, purchases: S.purchases, moves: S.moves, sales: S.sales, counts: S.counts }) : null;
+  const scarfUnit = cm ? (cm.mode === 'map' ? (cm.scarves ? cm.parts.scarf / cm.scarves : 0) : cm.unit('raw')) : 0;
   const sheets = [];
   const stockRows = [['النوع', 'الصنف', ...places.map(placeAr), 'الكل', ...(cm ? ['تكلفة الوحدة', 'القيمة'] : [])]];
   for (const kind of ['scarf', 'supply', 'pack']) {
@@ -65,7 +66,7 @@ export async function exportAll() {
       const per = places.map((p) => stock.on[kind][p]?.[k] || 0);
       const total = t.byItem[k] || 0;
       if (!total && per.every((n) => !n)) continue;
-      const unit = cm ? (kind === 'scarf' ? cm.scarf : cm.u[k] || 0) : 0;
+      const unit = cm ? (kind === 'scarf' ? scarfUnit : cm.unit(k) || 0) : 0;
       stockRows.push([KIND_AR[kind], kind === 'scarf' ? k : itemAr(k), ...per, total, ...(cm ? [M.round2(unit), M.round2(unit * total)] : [])]);
     }
   }
@@ -88,7 +89,7 @@ export async function exportAll() {
       row('الشالات المباعة', (r) => r.pieces), row('الإيراد', (r) => r.revenue), row('تكلفة الشالات', (r) => r.scarfCost), row('التغليف', (r) => r.packUsed),
       row('رسوم البطاقة', (r) => r.fees), row('الشحن', (r) => r.ship), row('مجمل الربح', (r) => r.gross), row('حكومي', (r) => r.running.Government),
       row('المتجر', (r) => r.running.Store), row('التسويق', (r) => r.running.Marketing), row('التصوير', (r) => r.running.Photography), row('النقل', (r) => r.running.Logistic), row('أخرى', (r) => r.running.other),
-      row('الهدايا والعينات', (r) => r.giftsCost), row('التالف', (r) => r.wasteCost), row('صافي الربح', (r) => r.net), row('الإيراد', (r) => r.revenue), row('كل المدفوعات', (r) => r.cashOut), row('الإيراد ناقص المدفوعات', (r) => r.cashLeft)] });
+      row('الهدايا والعينات', (r) => r.giftsCost), row('التالف', (r) => r.wasteCost), row('فروقات الجرد', (r) => r.countDiff || 0), row('صافي الربح', (r) => r.net), row('الإيراد', (r) => r.revenue), row('كل المدفوعات', (r) => r.cashOut), row('الإيراد ناقص المدفوعات', (r) => r.cashLeft)] });
     const bal = M.balances(S.money, S.purchases, S.bank);
     sheets.push({ name: 'الشركاء', rows: [['الشريك', 'دفع', 'النسبة', 'المتفق', 'المفروض', 'التسوية'], ...bal.rows.map((b) => [payerAr(b.key), M.round2(b.paid), M.round2(b.pct), b.share, M.round2(b.should), M.round2(b.settle)])] });
     sheets.push({ name: 'مدفوعات قادمة', rows: [['الوصف', 'الصنف', 'الكمية', 'النوع', 'المبلغ', 'موعد الدفع', 'الدفع من', 'الحالة', 'تاريخ الدفع'], ...(S.upcoming || []).filter((u) => !u.del).map((u) => [u.text || '', u.item ? itemAr(u.item) : '', u.qty || '', typeAr(u.type), u.amount || 0, u.date || '', u.payer ? payerAr(u.payer) : '', u.status === 'paid' ? 'مدفوعة' : 'قادمة', u.paidOn || ''])] });

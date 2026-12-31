@@ -1,6 +1,6 @@
 // Live data from Firestore, the signed-in person's role, and every write (with its log entry).
 import {
-  doc, collection, onSnapshot, getDocFromServer, getDocFromCache, getDocs, writeBatch, serverTimestamp, deleteField,
+  doc, collection, onSnapshot, getDocFromServer, getDocFromCache, getDocs, writeBatch, serverTimestamp, deleteField, FieldPath,
   query, orderBy, limit, startAfter, terminate, clearIndexedDbPersistence,
 } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
@@ -204,6 +204,17 @@ export function saveConfig(name, next, text) {
   b.update(doc(db, 'config', name), patch);
   b.set(logRef(), logEntry('edit', 'config', name, text, before));
   return { done: commit(b, text) };
+}
+
+// Locked costs (moving average): the cost each sale, gift, damage or count difference left stock with, kept in
+// config/money so that nothing recorded later changes it. Only the records listed are touched.
+export function writeLocks(list) {
+  if (!list.length) return { done: Promise.resolve() };
+  const args = [];
+  for (const x of list) args.push(new FieldPath('locks', x.id), x.f === undefined ? { u: x.u } : { u: x.u, f: x.f });
+  const b = writeBatch(db);
+  b.update(doc(db, 'config', 'money'), ...args);
+  return { done: commit(b, 'تثبيت التكلفة') };
 }
 
 export function setRole(email, role) {

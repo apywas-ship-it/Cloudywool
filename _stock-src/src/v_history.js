@@ -14,6 +14,10 @@ let back = null;
 export const historyBack = () => back?.hash || '#history';
 export function keepHistoryPlace(screen) { if (!['history', 'rec', 'edit'].includes(screen)) back = null; }
 
+// The data the cost model reads, and a locked cost shown with its mark.
+const books = () => ({ cfg: S.cfg, money: S.money, purchases: S.purchases, moves: S.moves, sales: S.sales, counts: S.counts });
+const costText = (v, id) => fmtSAR(v) + (S.money?.locks?.[id] ? ' · مثبتة' : '');
+
 function summary(col, r) {
   if (col === 'moves') {
     const lines = M.moveLines(r);
@@ -99,7 +103,10 @@ export function viewRecord(main, col, id) {
     const lines = M.moveLines(r);
     add('النوع', KIND_AR[r.kind]);
     add(r.kind === 'scarf' ? 'الألوان' : 'الأصناف', lines.map((l) => `${r.kind === 'scarf' ? l.item : itemAr(l.item)} ×${fmtN(l.qty)}`).join('<br>'));
-    add('العدد', fmtN(lines.reduce((a, l) => a + l.qty, 0))); add('من', placeAr(r.from)); add('إلى', placeAr(r.to)); if (r.raw) add('التكلفة', 'خام: سعر الشال فقط');
+    add('العدد', fmtN(lines.reduce((a, l) => a + l.qty, 0))); add('من', placeAr(r.from)); add('إلى', placeAr(r.to));
+    const k = isPartner() && S.money ? M.recordCost(books(), r.id) : null;
+    if (k) add('التكلفة', costText(k.value, r.id) + (r.raw ? ' (خام)' : ''));
+    else if (r.raw) add('التكلفة', 'خام: سعر الشال فقط');
   }
   if (col === 'sales') {
     add('القناة', r.channel); add('رقم الطلب', r.orderNo);
@@ -109,15 +116,20 @@ export function viewRecord(main, col, id) {
     add('التغليف المخصوم', Object.entries(r.pack || {}).filter(([, n]) => n).map(([k, n]) => `${itemAr(k)} ${n}`).join('، ') || 'لا شيء');
     add('خُصم من', r.place);
     if (isPartner() && S.money) {
-      const c = M.saleCosts(M.costModel(S.money, S.purchases), r);
-      add('تكلفة الشالات', fmtSAR(c.scarfCost)); add('تكلفة التغليف', fmtSAR(c.packCost)); if (c.fee) add('رسوم البطاقة', fmtSAR(c.fee));
-      add('الربح', fmtSAR(c.profit));
+      const k = M.recordCost(books(), r.id);
+      const c = k ? { scarfCost: 0, packCost: 0, fee: k.fee || 0 } : M.saleCosts(M.costModel(S.money, S.purchases), r);
+      if (k) for (const l of k.lines) { if (l.k === 'raw' || l.k === 'fin') c.scarfCost += l.q * l.u; else c.packCost += l.q * l.u; }
+      const profit = (Number(r.price) || 0) - (Number(r.shipping) || 0) - c.fee - c.scarfCost - c.packCost;
+      add('تكلفة الشالات', k ? costText(c.scarfCost, r.id) : fmtSAR(c.scarfCost)); add('تكلفة التغليف', fmtSAR(c.packCost)); if (c.fee) add('رسوم البطاقة', fmtSAR(c.fee));
+      add('الربح', fmtSAR(profit));
     }
   }
   if (col === 'counts') {
     add('النوع', KIND_AR[r.kind]); add('المكان', r.place);
     const lines = Object.entries(r.lines || {}).filter(([, n]) => n);
     add('العدد', lines.length ? lines.map(([k, n]) => `${r.kind === 'scarf' ? k : itemAr(k)}: ${fmtN(n)}`).join('<br>') : 'صفر');
+    const k = isPartner() && S.money ? M.recordCost(books(), r.id) : null;
+    if (k && Math.abs(k.value) > 0.005) add('فرق الجرد بالتكلفة', costText(-k.value, r.id));
   }
   if (col === 'purchases') {
     add('الوصف', r.text); add('الصنف', r.item ? itemAr(r.item) : 'مصروف بدون صنف'); if (r.item) add('الكمية', fmtN(r.qty));

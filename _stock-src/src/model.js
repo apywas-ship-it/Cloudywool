@@ -1,9 +1,9 @@
 // Pure calculations: stock by place, costs, profit and loss, partner balances.
-// Same rules as the Excel workbook:
 //  - stock = last count of a place + moves, sales and purchases recorded after that count
-//  - unit cost = everything paid for an item / quantity bought
-//  - scarf cost in sales and gifts = full cost of one scarf (BOM)
-import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, WASTE, USED, TO_FIX, RAW, REPLACES, OVERHEAD_ITEMS, placesOf } from './const.js';
+//  - costs: moving average from the opening point (money.mapStart, 31 Dec 2026), see ledger() below.
+//    Before it, the workbook's rules: unit cost = everything paid for an item / quantity bought, and a
+//    scarf in sales and gifts = full cost of one scarf (BOM). Every cost that left stock is locked (money.locks).
+import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, WASTE, USED, TO_FIX, RAW, SEW_SINK, REPLACES, OVERHEAD_ITEMS, placesOf } from './const.js';
 
 const live = (arr) => (arr || []).filter((r) => r && !r.del);
 const DATE_RE = /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -242,7 +242,14 @@ export function saleCosts(cm, s) {
 const inRange = (d, from, to) => (!from || d >= from) && (!to || d < to);
 const RUNNING = ['Government', 'Store', 'Marketing', 'Photography', 'Logistic'];
 
-export function pnl({ cfg, money, purchases, sales, moves, stock, from, to }) {
+// Profit and loss for a period [from, to). With the moving average started, every cost is the one locked
+// (or worked out) for its record; before that, the older averages of all purchases.
+export function pnl(args) {
+  const L = args.money?.mapStart ? ledgerOf(args) : null;
+  return L ? pnlMap(args, L) : pnlAvg(args);
+}
+
+function pnlAvg({ cfg, money, purchases, sales, moves, stock, from, to }) {
   const cm = costModel(money, purchases);
   const S = live(sales).filter((s) => inRange(s.date, from, to));
   const r = { pieces: 0, revenue: 0, byChannel: {}, scarfCost: 0, packUsed: 0, fees: 0, ship: 0, orders: 0 };
@@ -383,4 +390,333 @@ export function monthRange(ym) {
   const [y, m] = ym.split('-').map(Number);
   const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
   return { from: ym + '-01', to: next + '-01' };
+}
+
+// ---------- moving average cost (from the opening point, 31 Dec 2026) ----------
+// Pools: «raw» scarves (not sewn yet), «fin» finished scarves, each supply and packaging item, and box printing.
+//  - A purchase adds what it cost to its pool when its stock arrives (or leaves, for a return to the supplier).
+//  - Sewing («الخياطة كاملة» ×N) turns N raw scarves into finished ones: their raw cost, the supplies the sewing
+//    uses and the sewing price. Repairs, tips and every other «تصنيع» cost go to the finished scarves in stock.
+//  - What leaves stock (sale, gift, damage, use, a count that finds less) leaves at the average of that moment.
+//    That cost is locked (money.locks[record id] = { u: { pool: unit }, f: card fee rate }), so nothing recorded
+//    later changes it. Records before the opening point are locked at the cost the app showed when they were made.
+// money.mapStart = { date, t, raw: raw scarves, print: printed boxes, u: { pool: unit cost at the opening } }:
+// the opening stock is what the app held at that moment (date, then time), valued at those units.
+export const PRINT = 'Box printing (per box)';
+export const BOX_ITEMS = ['One-scarf box', 'Two-scarf box'];
+export const PRODUCTION = ['Full sewing'];
+const OUT_CAT = { [GIFTS]: 'gift', [WASTE]: 'waste', [USED]: 'used', [SUPPLIER]: 'waste' };
+const tOf = (r) => Number(r.t || r.atMs || 0);
+const PRI = { purchases: 0, moves: 1, sales: 2, counts: 3 };
+const isScarfPool = (k) => k === 'raw' || k === 'fin';
+export const upTo = (arr, d) => (d ? (arr || []).filter((r) => String(r.date || '') <= d) : arr || []);
+
+export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = null) {
+  const ms = money?.mapStart;
+  if (!ms || !goodDate(ms.date) || !ms.u) return null;
+  if (upto && upto < ms.date) return null;
+  const locks = money.locks || {};
+  const K = [ms.date, Number(ms.t) || 0];
+  const places = stockPlaces(cfg), isStock = new Set(places);
+  const group = {};
+  for (const it of cfg?.items || []) group[it.key] = it.group;
+  const cardFee = Number(money?.cardFee ?? 0.03);
+
+  // every record, in the app's order: date, then the time it was made
+  const ev = [];
+  const push = (col, arr) => {
+    for (const r of live(arr)) {
+      const d = String(r.date || '');
+      if (upto && d > upto) continue;
+      if (col === 'counts' && !goodDate(r.date)) continue;
+      ev.push({ col, r, d, t: tOf(r) });
+    }
+  };
+  push('purchases', purchases); push('moves', moves); push('sales', sales); push('counts', counts);
+  ev.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : (a.t - b.t) || (PRI[a.col] - PRI[b.col])));
+  const purch = {}, linked = {}, byOrder = {};
+  for (const e of ev) {
+    if (e.col === 'purchases') purch[e.r.id] = e.r;
+    if (e.col === 'moves' && e.r.src === 'purchase' && e.r.pid) (linked[e.r.pid] ||= []).push(e.r);
+    if (e.col === 'sales' && e.r.orderNo && !(e.r.lines || []).some((l) => Number(l.qty) < 0)) byOrder[e.r.orderNo] = e.r.id;
+  }
+
+  // stock by place (the same rules as computeStock), and totals: tot[SC] all scarves, tot[item] the rest
+  const SC = '#scarf';
+  const on = { scarf: {}, supply: {}, pack: {} };
+  for (const k of Object.keys(on)) for (const p of places) on[k][p] = {};
+  const tot = {};
+  const tk = (kind, item) => (kind === 'scarf' ? SC : item);
+  const phys = (kind, place, item, n) => {
+    if (!n || !on[kind] || !isStock.has(place)) return;
+    const o = on[kind][place];
+    o[item] = (o[item] || 0) + n;
+    tot[tk(kind, item)] = (tot[tk(kind, item)] || 0) + n;
+  };
+
+  // pools: value v; quantity = stock held (finished = all scarves - raw), raw and printing counted here
+  const pool = {};
+  const P = (k) => (pool[k] ||= { v: 0, last: Math.max(0, Number(ms.u[k]) || 0) });
+  let rawQ = 0, printQ = 0, opened = false;
+  const qOf = (k) => (k === 'raw' ? rawQ : k === 'fin' ? (tot[SC] || 0) - rawQ : k === PRINT ? printQ : tot[k] || 0);
+  const unitOf = (k) => {
+    const p = P(k), q = qOf(k);
+    if (q > 1e-9 && p.v > 1e-9) p.last = p.v / q;
+    return p.last;
+  };
+  const openU = (k) => Math.max(0, Number(ms.u[k]) || 0);
+  const lockU = (id, k) => { const x = locks[id]?.u?.[k]; return typeof x === 'number' && Number.isFinite(x) ? x : null; };
+  const take = (l) => { P(l.k).v -= l.q * l.u; if (l.k === 'raw') rawQ -= l.q; if (l.k === PRINT) printQ -= l.q; };
+  function open() {
+    opened = true;
+    const all = tot[SC] || 0;
+    rawQ = Math.max(0, Math.min(Number(ms.raw) || 0, all));
+    P('raw').v = rawQ * openU('raw');
+    P('fin').v = (all - rawQ) * openU('fin');
+    for (const [k, n] of Object.entries(tot)) if (k !== SC) P(k).v = n * openU(k);
+    printQ = Number(ms.print) || 0;
+    P(PRINT).v = printQ * openU(PRINT);
+  }
+
+  const costs = {}, toLock = [];
+  // lines: { k: pool, q: count out of stock (negative = back in), u: unit cost }
+  function note(e, cat, lines, extra = {}) {
+    const id = e.r.id;
+    const c = { id, col: e.col, cat, date: e.r.date, lines, ...extra };
+    c.value = lines.reduce((a, l) => a + l.q * l.u, 0);
+    costs[id] = c;
+    if (!e.post) return;
+    const need = {};
+    let miss = e.col === 'sales' && typeof locks[id]?.f !== 'number';
+    for (const l of lines) if (lockU(id, l.k) === null) { need[l.k] = l.u; miss = true; }
+    if (miss) toLock.push({ id, u: { ...(locks[id]?.u || {}), ...need }, ...(e.col === 'sales' ? { f: extra.rate } : {}) });
+  }
+  const unitFor = (e, k, fallback) => lockU(e.r.id, k) ?? (e.post ? fallback ?? unitOf(k) : openU(k));
+  const stockItem = (item) => item === 'Scarf' || group[item] === 'supply' || group[item] === 'pack';
+
+  function onPurchase(p) {
+    const amt = Number(p.amount) || 0, q = Number(p.qty) || 0;
+    if (!p.item) { if (p.type === 'Manufacturing') P('fin').v += amt; return; }
+    if (stockItem(p.item)) { if (!(linked[p.id] || []).length) P(p.item === 'Scarf' ? 'raw' : p.item).v += amt; return; }
+    if (p.item === PRINT) { printQ += q; P(PRINT).v += amt; return; }
+    if (PRODUCTION.includes(p.item)) {
+      const n = Math.max(0, Math.min(q, rawQ));
+      if (n > 0) { const u = unitOf('raw'); P('raw').v -= n * u; rawQ -= n; P('fin').v += n * u; }
+    }
+    P('fin').v += amt; // the sewing itself, repairs, tips, any other manufacturing cost
+  }
+
+  function onMove(e) {
+    const m = e.r, kind = m.kind;
+    if (!on[kind]) return;
+    const lines = moveLines(m);
+    const fromS = isStock.has(m.from), toS = isStock.has(m.to);
+    const pk = (item, place) => (kind === 'scarf' ? (m.raw || place === RAW ? 'raw' : 'fin') : item);
+    const p = m.src === 'purchase' && m.pid ? purch[m.pid] : null;
+    const buy = p && ((m.from === SUPPLIER && toS) || (fromS && m.to === SUPPLIER));
+    const sew = (m.to === SEW_SINK && fromS) || (m.from === SEW_SINK && toS);
+    if (e.post && buy) {
+      // stock bought, or sent back: the purchase's amount comes with it
+      const mq = lines.reduce((a, l) => a + l.qty, 0), pq = Math.abs(Number(p.qty) || 0);
+      P(p.item === 'Scarf' ? 'raw' : p.item).v += (Number(p.amount) || 0) * (pq ? mq / pq : 1);
+      if (kind === 'scarf') rawQ += m.to === SUPPLIER ? -mq : mq;
+    } else if (e.post && sew) {
+      // used in sewing: its cost goes into the finished scarves
+      const dir = m.to === SEW_SINK ? 1 : -1, place = dir === 1 ? m.from : m.to;
+      for (const l of lines) {
+        const k = pk(l.item, place), v = dir * l.qty * unitOf(k);
+        P(k).v -= v; P('fin').v += v;
+        if (k === 'raw') rawQ -= dir * l.qty;
+      }
+    } else if (!buy && !sew && fromS !== toS) {
+      // out of stock (gift, damage, use, back to the supplier), or back into it
+      const dir = fromS ? 1 : -1, place = fromS ? m.from : m.to;
+      const cat = OUT_CAT[fromS ? m.to : m.from] || 'waste';
+      const ls = [];
+      for (const l of lines) {
+        const k = pk(l.item, place);
+        ls.push({ k, q: dir * l.qty, u: unitFor(e, k) });
+        if (kind !== 'scarf' && BOX_ITEMS.includes(l.item)) ls.push({ k: PRINT, q: dir * l.qty, u: unitFor(e, PRINT) });
+      }
+      if (e.post) ls.forEach(take);
+      note(e, cat, ls);
+    }
+    for (const l of lines) { phys(kind, m.to, l.item, l.qty); phys(kind, m.from, l.item, -l.qty); }
+  }
+
+  function onSale(e) {
+    const s = e.r, place = s.place || MAIN, price = Number(s.price) || 0;
+    const ls = [];
+    const k = place === RAW ? 'raw' : 'fin';
+    let ret = null;
+    if ((s.lines || []).some((l) => Number(l.qty) < 0) && s.orderNo && byOrder[s.orderNo]) {
+      const o = byOrder[s.orderNo];
+      ret = lockU(o, k) ?? costs[o]?.lines.find((l) => l.k === k)?.u ?? null;
+    }
+    for (const l of s.lines || []) {
+      const q = Number(l.qty) || 0;
+      if (q) ls.push({ k, q, u: unitFor(e, k, q < 0 ? ret : null) });
+    }
+    for (const [item, n0] of Object.entries(s.pack || {})) {
+      const n = Number(n0) || 0;
+      if (!n) continue;
+      ls.push({ k: item, q: n, u: unitFor(e, item) });
+      if (BOX_ITEMS.includes(item)) ls.push({ k: PRINT, q: n, u: unitFor(e, PRINT) });
+    }
+    if (e.post) ls.forEach(take);
+    for (const l of s.lines || []) phys('scarf', place, l.colour, -(Number(l.qty) || 0));
+    for (const [item, n] of Object.entries(s.pack || {})) phys('pack', place, item, -(Number(n) || 0));
+    const rate = typeof locks[s.id]?.f === 'number' ? locks[s.id].f : cardFee;
+    note(e, 'sale', ls, { rate, fee: s.payment === 'بطاقة' && price > 0 ? price * rate : 0 });
+  }
+
+  function onCount(e) {
+    const c = e.r, kind = c.kind, place = c.place;
+    if (!on[kind] || !isStock.has(place)) return;
+    const was = on[kind][place], now = {};
+    for (const [k, n] of Object.entries(c.lines || {})) if (Number.isFinite(Number(n)) && Number(n)) now[k] = Number(n);
+    if (e.post) {
+      // a count that finds less (or more) than the system: the difference at the average of that moment
+      const ls = [];
+      const sum = (o) => Object.values(o).reduce((a, n) => a + n, 0);
+      if (kind === 'scarf') {
+        const diff = sum(now) - sum(was), k = place === RAW ? 'raw' : 'fin';
+        if (Math.abs(diff) > 1e-9) ls.push({ k, q: -diff, u: unitFor(e, k) });
+      } else {
+        for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) {
+          const diff = (now[k] || 0) - (was[k] || 0);
+          if (Math.abs(diff) < 1e-9) continue;
+          ls.push({ k, q: -diff, u: unitFor(e, k) });
+          if (BOX_ITEMS.includes(k)) ls.push({ k: PRINT, q: -diff, u: unitFor(e, PRINT) });
+        }
+      }
+      ls.forEach(take);
+      if (ls.length) note(e, 'count', ls);
+    }
+    for (const [k, n] of Object.entries(was)) tot[tk(kind, k)] = (tot[tk(kind, k)] || 0) - n;
+    on[kind][place] = now;
+    for (const [k, n] of Object.entries(now)) tot[tk(kind, k)] = (tot[tk(kind, k)] || 0) + n;
+  }
+
+  for (const e of ev) {
+    e.post = e.d > K[0] || (e.d === K[0] && e.t > K[1]);
+    if (e.post && !opened) open();
+    if (e.col === 'purchases') { if (e.post) onPurchase(e.r); }
+    else if (e.col === 'moves') onMove(e);
+    else if (e.col === 'sales') onSale(e);
+    else onCount(e);
+  }
+  if (!opened) open();
+
+  const pools = {};
+  for (const k of new Set(['raw', 'fin', PRINT, ...Object.keys(pool), ...Object.keys(tot).filter((x) => x !== SC)])) {
+    pools[k] = { q: qOf(k), v: P(k).v, u: unitOf(k) };
+  }
+  const parts = { scarf: pools.raw.v + pools.fin.v, supply: 0, pack: pools[PRINT].v };
+  for (const [k, p] of Object.entries(pools)) {
+    if (group[k] === 'supply') parts.supply += p.v;
+    else if (group[k] === 'pack') parts.pack += p.v;
+  }
+  return {
+    start: ms, upto, pools, parts, value: parts.scarf + parts.supply + parts.pack,
+    scarves: tot[SC] || 0, finished: pools.fin.q, raw: pools.raw.q,
+    unit: (k) => (pools[k] ? pools[k].u : Math.max(0, Number(ms.u[k]) || 0)),
+    costs, toLock, stock: { on, places },
+  };
+}
+
+// One ledger per set of data (the screens ask for it several times per redraw).
+const memo = { key: null, by: new Map() };
+export function ledgerOf(data, upto = null) {
+  const key = [data.cfg, data.money, data.purchases, data.moves, data.sales, data.counts];
+  if (!memo.key || memo.key.some((x, i) => x !== key[i])) { memo.key = key; memo.by = new Map(); }
+  const k = upto || '';
+  if (!memo.by.has(k)) memo.by.set(k, ledger(data, upto));
+  return memo.by.get(k);
+}
+
+function pnlMap({ money, purchases, sales, from, to }, L) {
+  const S = live(sales).filter((s) => inRange(s.date, from, to));
+  const r = { pieces: 0, revenue: 0, byChannel: {}, scarfCost: 0, packUsed: 0, fees: 0, ship: 0, orders: 0 };
+  const cardFee = Number(money?.cardFee ?? 0.03);
+  for (const s of S) {
+    const q = saleQty(s), price = Number(s.price) || 0, c = L.costs[s.id];
+    r.pieces += q; r.revenue += price; r.ship += Number(s.shipping) || 0;
+    r.byChannel[s.channel || '—'] = (r.byChannel[s.channel || '—'] || 0) + price;
+    if (price > 0) r.orders += 1;
+    if (c) {
+      for (const l of c.lines) { if (isScarfPool(l.k)) r.scarfCost += l.q * l.u; else r.packUsed += l.q * l.u; }
+      r.fees += c.fee || 0;
+    } else if (s.payment === 'بطاقة' && price > 0) r.fees += price * cardFee;
+  }
+  let gifts = 0, waste = 0;
+  r.giftsCost = 0; r.wasteCost = 0; r.countDiff = 0;
+  for (const c of Object.values(L.costs)) {
+    if (c.col === 'sales' || !inRange(c.date, from, to)) continue;
+    for (const l of c.lines) {
+      const v = l.q * l.u, sc = isScarfPool(l.k);
+      if (c.cat === 'count') r.countDiff += v;
+      else if (c.cat === 'gift') { r.giftsCost += v; if (sc) gifts += l.q; }
+      else if (c.cat === 'used' && !sc) r.packUsed += v;
+      else { r.wasteCost += v; if (sc) waste += l.q; }
+    }
+  }
+  r.costOfSales = r.scarfCost + r.packUsed + r.fees + r.ship;
+  r.gross = r.revenue - r.costOfSales;
+  const P = live(purchases).filter((p) => inRange(p.date, from, to));
+  r.running = {};
+  let noItem = 0;
+  // «تصنيع» expenses are part of the scarf cost, so they count when scarves are sold, not here
+  for (const p of P) if (!p.item && p.type !== 'Manufacturing') noItem += Number(p.amount) || 0;
+  for (const t of RUNNING) r.running[t] = P.filter((p) => !p.item && p.type === t).reduce((a, p) => a + (Number(p.amount) || 0), 0);
+  r.running.other = noItem - RUNNING.reduce((a, t) => a + r.running[t], 0);
+  r.gifts = gifts; r.waste = waste;
+  r.runningTotal = RUNNING.reduce((a, t) => a + r.running[t], 0) + r.running.other + r.giftsCost + r.wasteCost + r.countDiff;
+  r.net = r.gross - r.runningTotal;
+  r.cashOut = P.reduce((a, p) => a + (Number(p.amount) || 0), 0);
+  r.cashLeft = r.revenue - r.cashOut;
+  r.margin = r.revenue ? r.gross / r.revenue : null;
+  r.netMargin = r.revenue ? r.net / r.revenue : null;
+  r.L = L;
+  return r;
+}
+
+// What the screens show for stock value and unit costs, as of a date (or now): the moving average once it has
+// started; for dates before it, the older averages of the purchases up to that date.
+export function valuation(data, upto = null) {
+  const L = data.money?.mapStart ? ledgerOf(data, upto) : null;
+  if (L) {
+    return {
+      mode: 'map', L, value: L.value, parts: L.parts, scarves: L.scarves, finished: L.finished, raw: L.raw,
+      unit: (k) => L.unit(k), itemValue: (k) => L.pools[k]?.v || 0,
+    };
+  }
+  const cm = costModel(data.money, upTo(data.purchases, upto));
+  const stock = computeStock({ cfg: data.cfg, moves: upTo(data.moves, upto), sales: upTo(data.sales, upto), counts: upTo(data.counts, upto) });
+  const sv = stockValue(cm, stock);
+  const by = { ...totals(stock.on.supply).byItem, ...totals(stock.on.pack).byItem };
+  return {
+    mode: 'avg', cm, value: sv.value, parts: sv.parts, scarves: sv.scarves, finished: sv.finished, raw: sv.scarves - sv.finished,
+    unit: (k) => (k === 'fin' ? cm.bom : k === 'raw' ? cm.scarf : cm.u[k] || 0), itemValue: (k) => (by[k] || 0) * (cm.u[k] || 0),
+  };
+}
+
+// The cost a record carries (sale, gift, damage, use, count difference): locked, or as it stands now.
+export function recordCost(data, id) {
+  const L = data.money?.mapStart ? ledgerOf(data) : null;
+  return L ? L.costs[id] || null : null;
+}
+
+// Costs a scarf sale carries beyond the scarf: one-scarf box and what goes with it (moving average).
+export function perScarfCosts(V, money) {
+  const u = (k) => V.unit(k) || 0;
+  if (V.mode !== 'map') return V.cm;
+  const tissue = ['Tissue paper - white', 'Tissue paper - brown', 'Tissue paper - black'];
+  const tq = tissue.reduce((a, k) => a + Math.max(0, V.L.pools[k]?.q || 0), 0);
+  const tAvg = tq ? tissue.reduce((a, k) => a + Math.max(0, V.L.pools[k]?.q || 0) * u(k), 0) / tq : tissue.reduce((a, k) => a + u(k), 0) / tissue.length;
+  return {
+    bom: u('fin') + u('Care card'), scarf: u('raw'), u: { 'One-scarf box': u('One-scarf box') },
+    extrasPerBox: u(PRINT) + tAvg + u('Sticker - inside') + u('Sticker - outside') + u('Story card'),
+    cardFee: Number(money?.cardFee ?? 0.03), overPerScarf: 0,
+  };
 }

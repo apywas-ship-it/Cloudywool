@@ -10,8 +10,9 @@ let showEmpty = false;
 export function viewStock(main) {
   const cfg = S.cfg;
   const stock = M.computeStock({ cfg, moves: S.moves, sales: S.sales, counts: S.counts });
-  const cm = isPartner() && S.money ? M.costModel(S.money, S.purchases) : null;
-  const value = cm ? M.stockValue(cm, stock) : null;
+  // partners: what the stock cost (moving average once it has started)
+  const cm = isPartner() && S.money ? M.valuation({ cfg, money: S.money, purchases: S.purchases, moves: S.moves, sales: S.sales, counts: S.counts }) : null;
+  const value = cm;
   const al = M.alerts(cfg, stock);
   const neg = al.filter((a) => a.level === 'bad');
   const low = al.filter((a) => a.level === 'low');
@@ -76,7 +77,7 @@ function scarves(cfg, stock, ts, cm) {
   </table></div>
   <p class="muted small">المجموع = الموجود في كل الأماكن. «تالف» خارج المجموع: التالف والمفقود من البداية.</p>
   <label class="check"><input type="checkbox" id="show-empty" ${showEmpty ? 'checked' : ''}> إظهار الألوان الفارغة</label>
-  ${cm ? `<p class="muted small">سعر الشال بالتكلفة: ${fmtSAR(cm.scarf)} · التكلفة الكاملة للشال: ${fmtSAR(cm.bom)}</p>` : ''}`;
+  ${cm ? `<p class="muted small">${cm.mode === 'map' ? `متوسط تكلفة الشال: جاهز ${fmtSAR(cm.unit('fin'))} (${fmtN(Math.round(cm.finished))}) · خام ${fmtSAR(cm.unit('raw'))} (${fmtN(Math.round(cm.raw))})` : `سعر الشال بالتكلفة: ${fmtSAR(cm.unit('raw'))} · التكلفة الكاملة للشال: ${fmtSAR(cm.unit('fin'))}`}</p>` : ''}`;
 }
 
 function items(cfg, stock, kind, cm) {
@@ -89,10 +90,17 @@ function items(cfg, stock, kind, cm) {
     const per = cols.map((p) => stock.on[kind][p]?.[it.key] || 0);
     const bad = stock.places.some((p) => (stock.on[kind][p]?.[it.key] || 0) < 0);
     const lowFlag = !bad && total <= (Number(it.low) || 0);
-    const unit = cm ? cm.u[it.key] || 0 : 0;
+    let unit = cm ? cm.unit(it.key) || 0 : 0;
+    let worth = cm ? (cm.mode === 'map' ? cm.itemValue(it.key) : total * unit) : 0;
+    if (cm?.mode === 'map' && M.BOX_ITEMS.includes(it.key)) {
+      // a printed box: the box and its printing (the printing's value shared over the boxes held)
+      const boxes = M.BOX_ITEMS.reduce((a, k) => a + Math.max(0, cm.L.pools[k]?.q || 0), 0);
+      unit += cm.unit(M.PRINT) || 0;
+      worth += boxes > 0 ? (cm.L.pools[M.PRINT]?.v || 0) * Math.max(0, total) / boxes : 0;
+    }
     return `<tr class="${bad ? 'is-bad' : ''}">
       <th class="name"><div><span class="nm">${esc(itemAr(it.key))}</span></div>${bad ? '<em class="tag bad">جرد</em>' : lowFlag ? '<em class="tag warn">قليل</em>' : ''}
-        ${cm && unit ? `<small class="muted">${fmtSAR(unit)} للحبة · القيمة ${fmtSAR(Math.round(total * unit))}</small>` : ''}</th>
+        ${cm && unit ? `<small class="muted">${fmtSAR(unit)} للحبة · القيمة ${fmtSAR(Math.round(worth))}</small>` : ''}</th>
       ${per.map((n) => `<td class="${n ? '' : 'z'}">${n ? fmtN(n) : '·'}</td>`).join('')}
       <td class="tot">${fmtN(total)}</td>
       ${dmgCell(stock, kind, it.key)}

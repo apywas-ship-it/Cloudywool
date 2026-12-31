@@ -1,6 +1,7 @@
 // Signed-in app: role check, live data, tabs and routing.
 import { auth, EMU } from './fb.js';
-import { S, onChange, startData, stopData, detectRole, ready, isPartner, importSeed, hasPending, dismissFailed, signOutAndClear } from './data.js';
+import { S, onChange, startData, stopData, detectRole, ready, isPartner, importSeed, hasPending, dismissFailed, signOutAndClear, writeLocks } from './data.js';
+import { ledgerOf } from './model.js';
 import { $, esc, errText } from './ui.js';
 import { form } from './nav.js';
 import { viewStock } from './v_stock.js';
@@ -91,6 +92,7 @@ function guardUnload(e) {
 
 export function stopApp() {
   started = false;
+  clearTimeout(lockTimer);
   if (off) { off(); off = null; }
   window.removeEventListener('hashchange', route);
   window.removeEventListener('beforeunload', guardUnload);
@@ -182,6 +184,25 @@ function drawFails() {
   $('#fails-ok', box)?.addEventListener('click', () => dismissFailed());
 }
 
+// Partners' app locks the cost of anything that left stock and has no locked cost yet (a sale the helper
+// recorded, for example), a moment after the data settles.
+let lockTimer = 0;
+const tried = new Map();
+function scheduleLocks() {
+  clearTimeout(lockTimer);
+  lockTimer = setTimeout(lockCosts, 1500);
+}
+function lockCosts() {
+  if (!started || !isPartner() || !ready() || !S.money?.mapStart || !S.cfg) return;
+  if (hasPending()) { scheduleLocks(); return; }
+  const L = ledgerOf({ cfg: S.cfg, money: S.money, purchases: S.purchases, moves: S.moves, sales: S.sales, counts: S.counts });
+  const now = Date.now();
+  const list = (L?.toLock || []).filter((x) => !(tried.get(x.id) > now - 60e3)).slice(0, 200);
+  if (!list.length) return;
+  for (const x of list) tried.set(x.id, now);
+  writeLocks(list).done.catch((e) => console.error('locks', e));
+}
+
 function onData(what) {
   const net = $('#net', root);
   if (net) {
@@ -192,6 +213,7 @@ function onData(what) {
   }
   drawFails();
   if (what === 'net' || what === 'pending' || what === 'failed') return;
+  scheduleLocks();
   if (formOpen) return; // keep what is being typed
   if (!ready()) return;
   const main = $('#view', root);
