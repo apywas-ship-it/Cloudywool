@@ -77,6 +77,8 @@ export const typeAr = (k) => TYPE_AR[k] || k || '—';
 
 export const PAYER_AR = { Abdulrahman: 'عبدالرحمن', Mohammed: 'محمد', Reem: 'ريم', Bank: 'حساب البنك' };
 export const payerAr = (k) => PAYER_AR[k] || k || '—';
+// A side of a settlement: a partner or the bank account.
+export const partyAr = (k) => (k === 'Bank' ? 'البنك' : payerAr(k));
 
 // Colour marks for the scarf tags "scarf colour / pattern colour", sampled from photos of
 // the real scarves. The same word can look different as the scarf body (soft, heathered)

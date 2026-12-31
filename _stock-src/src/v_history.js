@@ -4,15 +4,21 @@ import * as M from './model.js';
 import { $, esc, fmtN, fmtSAR, fmtDate, fmtWhen, toast } from './ui.js';
 import { go } from './nav.js';
 import { linkedMoves } from './v_forms.js';
-import { KIND_AR, itemAr, typeAr, payerAr, placeAr, swatch, nameOf, nameOfEmail } from './const.js';
+import { KIND_AR, itemAr, typeAr, payerAr, partyAr, placeAr, swatch, nameOf, nameOfEmail } from './const.js';
 
-const FILTERS = [['all', 'الكل'], ['moves', 'الحركات'], ['sales', 'المبيعات'], ['counts', 'الجرد'], ['purchases', 'المشتريات', true], ['bank', 'البنك', true]];
+const FILTERS = [['all', 'الكل'], ['moves', 'الحركات'], ['sales', 'المبيعات'], ['counts', 'الجرد'], ['purchases', 'المشتريات', true], ['bank', 'البنك', true], ['settle', 'التسويات', true]];
 let shown = 120;
 // Where the list was when a record was opened (its filter and scroll), so going back returns to the same spot.
 // Kept while moving between that record and its edit form; any other screen forgets it.
 let back = null;
 export const historyBack = () => back?.hash || '#history';
-export function keepHistoryPlace(screen) { if (!['history', 'rec', 'edit'].includes(screen)) back = null; }
+export function keepHistoryPlace(screen) { if (!['history', 'rec', 'edit', 'item'].includes(screen)) back = null; }
+// Another list (an item's card) opening a record: going back returns there, at the same spot.
+export function rememberBack(hash) { back = { hash, y: window.scrollY }; }
+export function restoreBack(hash) {
+  if (back && back.hash === hash) { const y = back.y; window.scrollTo(0, y); requestAnimationFrame(() => window.scrollTo(0, y)); }
+  back = null;
+}
 
 // The data the cost model reads, and a locked cost shown with its mark.
 const books = () => ({ cfg: S.cfg, money: S.money, purchases: S.purchases, moves: S.moves, sales: S.sales, counts: S.counts });
@@ -43,18 +49,27 @@ function summary(col, r) {
     return { icon: '<span class="ic">＋</span>', title: `${r.item ? 'شراء' : 'مصروف'} · ${esc(r.text || itemAr(r.item))}`, sub: `${r.item ? esc(itemAr(r.item)) + ' ×' + fmtN(r.qty) + ' · ' : ''}${esc(payerAr(r.payer))} · ${esc(typeAr(r.type))}`, right: fmtSAR(r.amount || 0) };
   }
   if (col === 'bank') {
-    return { icon: '<span class="ic">⌂</span>', title: `البنك · ${(r.amount || 0) < 0 ? 'سحب' : 'إيداع'} ${esc(r.text || '')}`, sub: r.partner ? esc(payerAr(r.partner)) : '', right: fmtSAR(r.amount || 0) };
+    // a settlement: from one side to the other (a pair between two partners shows once)
+    if (r.type === 'settle') {
+      const p = M.settleParts(r);
+      return { icon: '<span class="ic">⇄</span>', title: `تسوية: من ${esc(partyAr(p.from))} إلى ${esc(partyAr(p.to))}`, sub: [r.pair ? 'بين شريكين · لا تغيّر رصيد البنك' : '', esc(r.remarks || '')].filter(Boolean).join(' · '), right: fmtSAR(p.amount) };
+    }
+    const a = Number(r.amount) || 0;
+    const title = r.partner ? (a < 0 ? `البنك · إلى ${esc(payerAr(r.partner))}` : `البنك · إيداع من ${esc(payerAr(r.partner))}`) : `البنك · ${a < 0 ? 'دفع' : 'إيداع'}`;
+    return { icon: '<span class="ic">⌂</span>', title, sub: esc(r.text || ''), right: fmtSAR(a) };
   }
   return { title: col };
 }
 
 export function viewHistory(main, params) {
   const f = params.get('f') || 'all';
-  const cols = (f === 'all' ? ['moves', 'sales', 'counts', 'purchases', 'bank'] : [f]).filter((c) => isPartner() || !['purchases', 'bank'].includes(c));
+  const cols = (f === 'all' ? ['moves', 'sales', 'counts', 'purchases', 'bank'] : f === 'settle' ? ['bank'] : [f]).filter((c) => isPartner() || !['purchases', 'bank'].includes(c));
   let rows = [];
   for (const c of cols) for (const r of S[c] || []) {
     if (r.del) continue;
     if (c === 'moves' && r.src === 'purchase' && isPartner()) continue; // partners see these under the purchase
+    if (c === 'bank' && r.pair && Number(r.amount) < 0) continue; // a settlement between partners: one line
+    if (f === 'settle' && r.type !== 'settle') continue;
     rows.push([c, r]);
   }
   rows.sort((a, b) => (a[1].date === b[1].date ? b[1].atMs - a[1].atMs : a[1].date < b[1].date ? 1 : -1));
@@ -137,7 +152,15 @@ export function viewRecord(main, col, id) {
     const linked = S.moves.filter((m) => m.pid === r.id && !m.del);
     if (linked.length) add('أثره على المخزون', linked.flatMap((m) => M.moveLines(m).map((l) => `${m.kind === 'scarf' ? l.item : itemAr(l.item)} ${fmtN(l.qty)}: ${placeAr(m.from)} ← ${placeAr(m.to)}`)).join('<br>'));
   }
-  if (col === 'bank') { add('المبلغ', fmtSAR(r.amount || 0)); add('الشريك', r.partner ? payerAr(r.partner) : ''); add('الوصف', r.text); add('ملاحظة', r.remarks); }
+  let pairOf = null;
+  if (col === 'bank' && r.type === 'settle') {
+    const p = M.settleParts(r);
+    pairOf = r.pair ? S.bank.find((x) => x.pair === r.pair && x.id !== r.id && !x.del) : null;
+    add('من', partyAr(p.from)); add('إلى', partyAr(p.to)); add('المبلغ', fmtSAR(p.amount));
+    add('أثرها', r.pair ? `يزيد ما وضعه ${payerAr(p.from)} وينقص ما وضعه ${payerAr(p.to)} بالمبلغ نفسه، ولا يتغير رصيد البنك.`
+      : p.from === 'Bank' ? `ينقص رصيد البنك وينقص ما وضعه ${payerAr(p.to)} بالمبلغ نفسه.` : `يزيد رصيد البنك ويزيد ما وضعه ${payerAr(p.from)} بالمبلغ نفسه.`);
+    add('ملاحظة', r.remarks);
+  } else if (col === 'bank') { add('المبلغ', fmtSAR(r.amount || 0)); add('الشريك', r.partner ? payerAr(r.partner) : ''); add('الوصف', r.text); add('ملاحظة', r.remarks); }
   add('ملاحظة', col !== 'purchases' && col !== 'bank' ? r.note : '');
   add('بواسطة', `${nameOf(r)}${r.src === 'import' ? '' : ' · ' + fmtWhen(r.atMs)}`);
   if (r.edBy) add('آخر تعديل', `${nameOfEmail(r.edBy)} · ${fmtWhen(r.edAtMs)}`);
@@ -154,7 +177,7 @@ export function viewRecord(main, col, id) {
     const b = e.currentTarget;
     if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'تأكيد الحذف'; b.classList.add('armed'); return; }
     const title = s.title.replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/g, ' ');
-    delRec(col, r.id, 'حذف: ' + title, { delMoves: col === 'purchases' ? linkedMoves(r.id) : [] });
+    delRec(col, r.id, 'حذف: ' + title, { delMoves: col === 'purchases' ? linkedMoves(r.id) : [], also: pairOf ? [['bank', pairOf.id]] : [] });
     toast('تم الحذف', 'ok');
     go(historyBack());
   });

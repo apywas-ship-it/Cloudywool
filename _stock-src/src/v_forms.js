@@ -4,7 +4,7 @@ import * as M from './model.js';
 import { $, $$, esc, fmtN, fmtSAR, today, maxDate, isDate, num, toast, bdi } from './ui.js';
 import { go } from './nav.js';
 import {
-  ALL_COLOURS, MAIN, SUPPLIER, GIFTS, SEW_SINK, TO_FIX, RAW, WASTE, FACTORY, OVERHEAD_ITEMS, itemAr, typeAr, payerAr, placeAr, swatch, sortColours, placesOf,
+  ALL_COLOURS, MAIN, SUPPLIER, GIFTS, SEW_SINK, TO_FIX, RAW, WASTE, FACTORY, OVERHEAD_ITEMS, itemAr, typeAr, payerAr, partyAr, placeAr, swatch, sortColours, placesOf,
 } from './const.js';
 
 const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(label ?? v)}</option>`;
@@ -587,6 +587,74 @@ export function formPurchase(main, rec, params) {
     else res = addRec('purchases', { ...data, __id: pid, src: 'manual' }, text, moves.map((m) => ['moves', m]),
       up ? [['upcoming', up.id, { status: 'paid', pid, paidOn: data.date }]] : []);
     done(res, rec ? 'تم حفظ التعديل' : up ? 'تم الدفع وسُجّل المصروف' : 'تم الحفظ', rec ? '#rec/purchases/' + rec.id : up ? '#upcoming' : '#history?f=purchases', rec ? null : '#edit/purchases/' + res.id);
+  });
+}
+
+// ---------------------------------------------------------------- settlement (partners)
+// Money from one side to another: a partner or the bank. It raises what the payer put in and lowers what the
+// other side put in (or the bank) by the same amount, so the two offset. Between two partners it is saved as
+// two linked bank records that leave the bank as it was.
+export function formSettle(main, rec, params) {
+  const money = S.money || {};
+  const parties = [...(money.partners || []).map((p) => p.key), 'Bank'];
+  const other = rec?.pair ? S.bank.find((b) => b.pair === rec.pair && b.id !== rec.id && !b.del) : null;
+  const st = rec ? { ...M.settleParts(rec), date: rec.date, remarks: rec.remarks || '' }
+    : { from: params?.get?.('from') || '', to: params?.get?.('to') || '', amount: params?.get?.('amount') || '', date: today(), remarks: '' };
+  const back = rec ? '#rec/bank/' + rec.id : '#reports?t=partners';
+  main.innerHTML = `${head(rec ? 'تعديل تسوية' : 'تسوية', back)}
+  <form class="card form" id="f" novalidate>
+    <p class="note small">التسوية تنقل مبلغاً من طرف لآخر: تزيد ما وضعه الدافع وتنقص ما وضعه المستلم بالمبلغ نفسه، فيتقابلان. وتظهر في السجل وسجل التغييرات.</p>
+    <div class="grid2">
+      <div><label for="from">من</label><select id="from" name="from" ${rec ? 'disabled' : ''}>${opt('', 'اختيار', st.from)}${parties.map((k) => opt(k, partyAr(k), st.from)).join('')}</select></div>
+      <div><label for="to">إلى</label><select id="to" name="to" ${rec ? 'disabled' : ''}>${opt('', 'اختيار', st.to)}${parties.map((k) => opt(k, partyAr(k), st.to)).join('')}</select></div>
+    </div>
+    <label for="amount">المبلغ</label><input id="amount" name="amount" type="text" inputmode="decimal" dir="ltr" value="${esc(st.amount)}" placeholder="ر.س">
+    <label for="date">التاريخ</label>${dateInput(st.date || today())}
+    <label for="remarks">ملاحظة</label><input id="remarks" name="remarks" value="${esc(st.remarks || '')}" maxlength="200">
+    <div id="effect" class="note" hidden></div>
+    <p class="err" role="alert" hidden></p>
+    <button class="btn" type="submit">${rec ? 'حفظ التعديل' : 'حفظ التسوية'}</button>
+  </form>`;
+  const f = $('#f', main);
+  const read = () => ({ from: rec ? st.from : f.from.value, to: rec ? st.to : f.to.value, amount: num(f.amount.value) });
+  // what each side's settlement becomes after this one
+  function effect() {
+    const x = read(), box = $('#effect', f);
+    if (!x.from || !x.to || x.from === x.to || !(x.amount > 0)) { box.hidden = true; return; }
+    const bank = S.bank.filter((b) => !b.del && b.id !== rec?.id && b.id !== other?.id);
+    const sign = (k) => (k === x.from ? x.amount : -x.amount);
+    if (x.from !== 'Bank' && x.to !== 'Bank') bank.push({ partner: x.from, amount: x.amount, pair: 'new', other: x.to }, { partner: x.to, amount: -x.amount, pair: 'new', other: x.from });
+    else { const k = x.from === 'Bank' ? x.to : x.from; bank.push({ partner: k, amount: sign(k) }); }
+    const b = M.partnerBooks(money, S.purchases, bank);
+    box.hidden = false;
+    box.innerHTML = 'بعدها: ' + b.rows.map((r) => `${esc(payerAr(r.key))} ${bdi((r.settle < 0 ? '\u2212' : '') + fmtN(Math.abs(r.settle), 2))}`).join(' · ') + ` · البنك ${bdi(fmtN(b.bankBalance, 2))}`;
+  }
+  effect();
+  f.addEventListener('input', effect);
+  f.addEventListener('change', effect);
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const x = read();
+    if (!x.from || !x.to) return showErr(f, 'اختر الطرفين.');
+    if (x.from === x.to) return showErr(f, 'الطرفان متطابقان.');
+    if (!Number.isFinite(x.amount) || x.amount <= 0) return showErr(f, 'المبلغ مطلوب.');
+    if (!dateOk(f.date.value)) return showErr(f, 'التاريخ غير صحيح (لا يتجاوز بعد غد).');
+    const base = { date: f.date.value, remarks: f.remarks.value.trim() };
+    const text = `تسوية: من ${partyAr(x.from)} إلى ${partyAr(x.to)} ${fmtSAR(x.amount)}`;
+    let res;
+    if (rec) {
+      const patch = (r) => ({ ...base, amount: Number(r.amount) < 0 ? -x.amount : x.amount });
+      res = editRec('bank', rec.id, patch(rec), 'تعديل: ' + text, { also: other ? [['bank', other.id, patch(other)]] : [] });
+    } else if (x.from !== 'Bank' && x.to !== 'Bank') {
+      const id = newId('bank');
+      const one = { ...base, __id: id, type: 'settle', text: 'تسوية', partner: x.from, other: x.to, amount: x.amount, pair: id, src: 'manual' };
+      const two = { ...base, type: 'settle', text: 'تسوية', partner: x.to, other: x.from, amount: -x.amount, pair: id, src: 'manual' };
+      res = addRec('bank', one, text, [['bank', two]]);
+    } else {
+      const k = x.from === 'Bank' ? x.to : x.from;
+      res = addRec('bank', { ...base, type: 'settle', text: 'تسوية', partner: k, amount: x.from === 'Bank' ? -x.amount : x.amount, src: 'manual' }, text);
+    }
+    done(res, rec ? 'تم حفظ التعديل' : 'تم حفظ التسوية', rec ? '#rec/bank/' + rec.id : '#reports?t=partners', rec ? null : '#edit/bank/' + res.id);
   });
 }
 

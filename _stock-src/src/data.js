@@ -170,10 +170,12 @@ function beforeOf(col, id, patch) {
   return out;
 }
 
-export function editRec(col, id, patch, text, { delMoves = [], addMoves = [] } = {}) {
+// also: [collection, id, patch] other records changed with it (the other side of a settlement)
+export function editRec(col, id, patch, text, { delMoves = [], addMoves = [], also = [] } = {}) {
   const lr = logRef();
   const b = writeBatch(db);
   b.update(doc(db, col, id), { ...patch, ...edStamp(), logId: lr.id });
+  for (const [c, oid, p] of also) b.update(doc(db, c, oid), { ...p, ...edStamp(), logId: lr.id });
   for (const mid of delMoves) b.update(doc(db, 'moves', mid), { del: true, ...edStamp(), logId: lr.id });
   for (const m of addMoves) b.set(doc(db, 'moves', m.__id || newId('moves')), { ...strip(m), ...newStamp(), logId: lr.id });
   b.set(lr, logEntry('edit', col, id, text, beforeOf(col, id, patch)));
@@ -181,10 +183,11 @@ export function editRec(col, id, patch, text, { delMoves = [], addMoves = [] } =
 }
 export const removeField = deleteField;
 
-export function delRec(col, id, text, { delMoves = [] } = {}) {
+export function delRec(col, id, text, { delMoves = [], also = [] } = {}) {
   const lr = logRef();
   const b = writeBatch(db);
   b.update(doc(db, col, id), { del: true, ...edStamp(), logId: lr.id });
+  for (const [c, oid] of also) b.update(doc(db, c, oid), { del: true, ...edStamp(), logId: lr.id });
   for (const mid of delMoves) b.update(doc(db, 'moves', mid), { del: true, ...edStamp(), logId: lr.id });
   b.set(lr, logEntry('del', col, id, text));
   return { id, done: commit(b, text) };

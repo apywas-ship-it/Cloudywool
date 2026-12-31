@@ -44,6 +44,8 @@ export function viewStock(main) {
   <p class="foot muted">${lastCount ? `آخر جرد: ${fmtDate(lastCount.date)} (${esc(placeAr(lastCount.place))})` : opening ? `الرصيد الافتتاحي من ملف الإكسل: ${fmtDate(opening.date)}` : ''}</p>`;
 
   main.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; viewStock(main); }));
+  // a row opens the item's card: its expenses and movements
+  main.querySelector('table.stk tbody')?.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-go]'); if (tr) location.hash = tr.dataset.go; });
   main.querySelector('#show-empty')?.addEventListener('change', (e) => { showEmpty = e.target.checked; viewStock(main); });
 }
 
@@ -60,7 +62,7 @@ function scarves(cfg, stock, ts, cm) {
     const lowFlag = tag !== ALL_COLOURS && !bad && total > 0 && total <= Number(cfg.scarfLow ?? 1);
     const grp = prev !== null && baseOf(tag) !== prev;
     prev = baseOf(tag);
-    return `<tr class="${[bad ? 'is-bad' : '', grp ? 'grp' : ''].filter(Boolean).join(' ')}">
+    return `<tr class="${[bad ? 'is-bad' : '', grp ? 'grp' : ''].filter(Boolean).join(' ')}" data-go="#item/scarf?k=${esc(encodeURIComponent(tag))}">
       <th class="name"><div>${swatch(tag)}<span class="nm">${esc(tag)}</span></div>${bad ? '<em class="tag bad">جرد</em>' : lowFlag ? '<em class="tag warn">قليل</em>' : ''}</th>
       ${per.map((n) => `<td class="${n ? '' : 'z'}">${n ? fmtN(n) : '·'}</td>`).join('')}
       <td class="tot">${fmtN(total)}</td>
@@ -75,7 +77,7 @@ function scarves(cfg, stock, ts, cm) {
     <tbody>${rows || `<tr><td colspan="${cols.length + 3}" class="empty">لا يوجد شالات</td></tr>`}</tbody>
     <tfoot><tr><th class="name">المجموع</th>${cols.map((p) => `<td>${fmtN(ts.byPlace[p] || 0)}</td>`).join('')}<td class="tot">${fmtN(ts.all)}</td><td class="dmg">${fmtN(damagedTotal(stock, 'scarf'))}</td></tr></tfoot>
   </table></div>
-  <p class="muted small">المجموع = الموجود في كل الأماكن. «تالف» خارج المجموع: التالف والمفقود من البداية.</p>
+  <p class="muted small">المجموع = الموجود في كل الأماكن. «تالف» خارج المجموع: التالف والمفقود من البداية. اضغط على أي لون لترى ${isPartner() ? 'مصروفاته و' : ''}حركاته.</p>
   <label class="check"><input type="checkbox" id="show-empty" ${showEmpty ? 'checked' : ''}> إظهار الألوان الفارغة</label>
   ${cm ? `<p class="muted small">${cm.mode === 'map' ? `متوسط تكلفة الشال: جاهز ${fmtSAR(cm.unit('fin'))} (${fmtN(Math.round(cm.finished))}) · خام ${fmtSAR(cm.unit('raw'))} (${fmtN(Math.round(cm.raw))})` : `سعر الشال بالتكلفة: ${fmtSAR(cm.unit('raw'))} · التكلفة الكاملة للشال: ${fmtSAR(cm.unit('fin'))}`}</p>` : ''}`;
 }
@@ -98,7 +100,7 @@ function items(cfg, stock, kind, cm) {
       unit += cm.unit(M.PRINT) || 0;
       worth += boxes > 0 ? (cm.L.pools[M.PRINT]?.v || 0) * Math.max(0, total) / boxes : 0;
     }
-    return `<tr class="${bad ? 'is-bad' : ''}">
+    return `<tr class="${bad ? 'is-bad' : ''}" data-go="#item/${kind}?k=${esc(encodeURIComponent(it.key))}">
       <th class="name"><div><span class="nm">${esc(itemAr(it.key))}</span></div>${bad ? '<em class="tag bad">جرد</em>' : lowFlag ? '<em class="tag warn">قليل</em>' : ''}
         ${cm && unit ? `<small class="muted">${fmtSAR(unit)} للحبة · القيمة ${fmtSAR(Math.round(worth))}</small>` : ''}</th>
       ${per.map((n) => `<td class="${n ? '' : 'z'}">${n ? fmtN(n) : '·'}</td>`).join('')}
@@ -109,7 +111,8 @@ function items(cfg, stock, kind, cm) {
   return `<div class="tablewrap"><table class="stk">
     <thead><tr><th class="name">الصنف</th>${cols.map((p) => `<th>${esc(short(p))}</th>`).join('')}<th class="tot">المجموع</th><th class="dmg">تالف</th></tr></thead>
     <tbody>${rows || `<tr><td colspan="${cols.length + 3}" class="empty">لا يوجد</td></tr>`}</tbody>
-  </table></div>`;
+  </table></div>
+  <p class="muted small">اضغط على أي صنف لترى ${isPartner() ? 'كيف تكوّنت تكلفته و' : ''}حركاته.</p>`;
 }
 
 // Places always shown as columns for each tab (unless retired); any other place shows when it holds stock.

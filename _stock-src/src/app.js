@@ -8,7 +8,8 @@ import { viewStock } from './v_stock.js';
 import { viewHistory, viewRecord, canEdit, keepHistoryPlace } from './v_history.js';
 import { viewReports } from './v_reports.js';
 import { viewMore, viewLog, viewUsers, viewSettings, viewUpcoming } from './v_more.js';
-import { formSale, formMove, formCount, formPurchase, formBank, formUpcoming } from './v_forms.js';
+import { formSale, formMove, formCount, formPurchase, formBank, formUpcoming, formSettle } from './v_forms.js';
+import { viewItem } from './v_item.js';
 
 let root = null, off = null, formOpen = '', started = false;
 
@@ -121,7 +122,7 @@ function route() {
   }
   form.dirty = false;
   keepHistoryPlace(a);
-  const tab = ['stock', 'history', 'reports', 'more'].includes(a) ? a : a === 'rec' ? 'history' : a === 'upcoming' ? 'more' : '';
+  const tab = ['stock', 'history', 'reports', 'more'].includes(a) ? a : a === 'rec' ? 'history' : a === 'upcoming' ? 'more' : a === 'item' ? 'stock' : '';
   root.querySelectorAll('.tabbar [data-t]').forEach((el) => el.classList.toggle('on', el.dataset.t === tab));
   $('#title', root).textContent = TITLES[tab] || '';
   formOpen = '';
@@ -139,10 +140,11 @@ function route() {
     if (a === 'new' || a === 'edit') {
       const rec = a === 'edit' ? (S[b] || []).find((x) => x.id === c) : null;
       if (a === 'edit' && (!rec || !canEdit(b, rec))) { location.hash = '#history'; return; }
-      const kind = a === 'new' ? b : { sales: 'sale', moves: 'move', counts: 'count', purchases: 'purchase', bank: 'bank', upcoming: 'upcoming' }[b];
-      const fn = ({ sale: formSale, move: formMove, count: formCount, purchase: formPurchase, bank: formBank, upcoming: formUpcoming })[kind];
+      let kind = a === 'new' ? b : { sales: 'sale', moves: 'move', counts: 'count', purchases: 'purchase', bank: 'bank', upcoming: 'upcoming' }[b];
+      if (kind === 'bank' && rec?.type === 'settle') kind = 'settle'; // a settlement is changed in its own form
+      const fn = ({ sale: formSale, move: formMove, count: formCount, purchase: formPurchase, bank: formBank, upcoming: formUpcoming, settle: formSettle })[kind];
       if (!fn) { location.hash = '#stock'; return; }
-      if ((kind === 'purchase' || kind === 'bank' || kind === 'upcoming') && !isPartner()) { location.hash = '#stock'; return; }
+      if ((kind === 'purchase' || kind === 'bank' || kind === 'upcoming' || kind === 'settle') && !isPartner()) { location.hash = '#stock'; return; }
       formOpen = here;
       root.classList.add('in-form');
       $('#title', root).textContent = '';
@@ -159,7 +161,8 @@ function route() {
 function renderPassive(main, a, b, c, params) {
   if (a === 'history') return viewHistory(main, params);
   if (a === 'rec') return viewRecord(main, b, c);
-  if (a === 'reports') return viewReports(main);
+  if (a === 'reports') return viewReports(main, params);
+  if (a === 'item') return viewItem(main, b, params.get('k') || '');
   if (a === 'upcoming') return viewUpcoming(main);
   if (a === 'more' && b === 'log' && isPartner()) return viewLog(main);
   if (a === 'more' && b === 'users' && isPartner()) return viewUsers(main);

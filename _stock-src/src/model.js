@@ -409,6 +409,8 @@ const OUT_CAT = { [GIFTS]: 'gift', [WASTE]: 'waste', [USED]: 'used', [SUPPLIER]:
 const tOf = (r) => Number(r.t || r.atMs || 0);
 const PRI = { purchases: 0, moves: 1, sales: 2, counts: 3 };
 const isScarfPool = (k) => k === 'raw' || k === 'fin';
+// Whether a record comes after the opening point of the moving average (date, then the time it was made).
+export const afterStart = (ms, r) => !!ms && (String(r.date || '') > ms.date || (String(r.date || '') === ms.date && tOf(r) > Number(ms.t || 0)));
 export const upTo = (arr, d) => (d ? (arr || []).filter((r) => String(r.date || '') <= d) : arr || []);
 
 export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = null) {
@@ -478,6 +480,17 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
     P(PRINT).v = printQ * openU(PRINT);
   }
 
+  // what changed each pool, event by event (the item card shows how an average came up)
+  const hist = {};
+  const keysNow = () => new Set(['raw', 'fin', PRINT, ...Object.keys(pool), ...Object.keys(tot).filter((x) => x !== SC)]);
+  const snap = () => { const o = {}; for (const k of keysNow()) o[k] = [qOf(k), P(k).v]; return o; };
+  function trace(e, before, kind) {
+    for (const k of keysNow()) {
+      const [q0, v0] = before[k] || [0, 0], q = qOf(k), v = P(k).v;
+      if (Math.abs(q - q0) < 1e-9 && Math.abs(v - v0) < 1e-6) continue;
+      (hist[k] ||= []).push({ id: e.r?.id || '', col: e.col, date: e.d, t: e.t, kind, dq: q - q0, dv: v - v0, q, v, u: q > 1e-9 && v > 1e-9 ? v / q : null });
+    }
+  }
   const costs = {}, toLock = [];
   // lines: { k: pool, q: count out of stock (negative = back in), u: unit cost }
   function note(e, cat, lines, extra = {}) {
@@ -496,14 +509,15 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
 
   function onPurchase(p) {
     const amt = Number(p.amount) || 0, q = Number(p.qty) || 0;
-    if (!p.item) { if (p.type === 'Manufacturing') P('fin').v += amt; return; }
-    if (stockItem(p.item)) { if (!(linked[p.id] || []).length) P(p.item === 'Scarf' ? 'raw' : p.item).v += amt; return; }
-    if (p.item === PRINT) { printQ += q; P(PRINT).v += amt; return; }
+    if (!p.item) { if (p.type === 'Manufacturing') P('fin').v += amt; return 'over'; }
+    if (stockItem(p.item)) { if (!(linked[p.id] || []).length) P(p.item === 'Scarf' ? 'raw' : p.item).v += amt; return 'buy'; }
+    if (p.item === PRINT) { printQ += q; P(PRINT).v += amt; return 'buy'; }
     if (PRODUCTION.includes(p.item)) {
       const n = Math.max(0, Math.min(q, rawQ));
       if (n > 0) { const u = unitOf('raw'); P('raw').v -= n * u; rawQ -= n; P('fin').v += n * u; }
     }
     P('fin').v += amt; // the sewing itself, repairs, tips, any other manufacturing cost
+    return PRODUCTION.includes(p.item) ? 'sew' : 'over';
   }
 
   function onMove(e) {
@@ -515,6 +529,7 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
     const p = m.src === 'purchase' && m.pid ? purch[m.pid] : null;
     const buy = p && ((m.from === SUPPLIER && toS) || (fromS && m.to === SUPPLIER));
     const sew = (m.to === SEW_SINK && fromS) || (m.from === SEW_SINK && toS);
+    e.kind = buy ? 'buy' : sew ? 'use' : OUT_CAT[fromS ? m.to : m.from] || (fromS !== toS ? 'waste' : 'move');
     if (e.post && buy) {
       // stock bought, or sent back: the purchase's amount comes with it
       const mq = lines.reduce((a, l) => a + l.qty, 0), pq = Math.abs(Number(p.qty) || 0);
@@ -598,15 +613,19 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
     for (const [k, n] of Object.entries(now)) tot[tk(kind, k)] = (tot[tk(kind, k)] || 0) + n;
   }
 
+  const openNow = () => { const before = snap(); open(); trace({ col: 'open', d: ms.date, t: K[1], r: null }, before, 'open'); };
   for (const e of ev) {
     e.post = e.d > K[0] || (e.d === K[0] && e.t > K[1]);
-    if (e.post && !opened) open();
-    if (e.col === 'purchases') { if (e.post) onPurchase(e.r); }
-    else if (e.col === 'moves') onMove(e);
-    else if (e.col === 'sales') onSale(e);
-    else onCount(e);
+    if (e.post && !opened) openNow();
+    const before = e.post ? snap() : null;
+    let kind = '';
+    if (e.col === 'purchases') { if (e.post) kind = onPurchase(e.r); }
+    else if (e.col === 'moves') { onMove(e); kind = e.kind; }
+    else if (e.col === 'sales') { onSale(e); kind = 'sale'; }
+    else { onCount(e); kind = 'count'; }
+    if (before) trace(e, before, kind);
   }
-  if (!opened) open();
+  if (!opened) openNow();
 
   const pools = {};
   for (const k of new Set(['raw', 'fin', PRINT, ...Object.keys(pool), ...Object.keys(tot).filter((x) => x !== SC)])) {
@@ -621,7 +640,7 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
     start: ms, upto, pools, parts, value: parts.scarf + parts.supply + parts.pack,
     scarves: tot[SC] || 0, finished: pools.fin.q, raw: pools.raw.q,
     unit: (k) => (pools[k] ? pools[k].u : Math.max(0, Number(ms.u[k]) || 0)),
-    costs, toLock, stock: { on, places },
+    costs, toLock, hist, stock: { on, places },
   };
 }
 
@@ -719,4 +738,107 @@ export function perScarfCosts(V, money) {
     extrasPerBox: u(PRINT) + tAvg + u('Sticker - inside') + u('Sticker - outside') + u('Story card'),
     cardFee: Number(money?.cardFee ?? 0.03), overPerScarf: 0,
   };
+}
+
+// ---------- partners: what each put in, the bank, settlements ----------
+// Bank records: partner + amount (+ deposit, - paid back to the partner); no partner = the bank paid or got
+// money for the business. A settlement between two partners is two linked bank records (pair): + for the one
+// who pays, - for the one who gets it, so it offsets and leaves the bank as it was.
+export function partnerBooks(money, purchases, bank) {
+  const rows = (money?.partners || []).map((pt) => ({ key: pt.key, share: Number(pt.share) || 0, spent: 0, deposited: 0, fromBank: 0, paidPartner: 0, fromPartner: 0 }));
+  const by = Object.fromEntries(rows.map((r) => [r.key, r]));
+  let spent = 0, bankPaid = 0, otherPaid = 0, bankBalance = 0, bankOut = 0, bankIn = 0;
+  const byPayer = {};
+  for (const p of live(purchases)) {
+    const a = Number(p.amount) || 0;
+    spent += a;
+    byPayer[p.payer || '—'] = (byPayer[p.payer || '—'] || 0) + a;
+    if (by[p.payer]) by[p.payer].spent += a;
+    else if (p.payer === 'Bank') bankPaid += a;
+    else otherPaid += a;
+  }
+  const settlements = [];
+  for (const b of live(bank)) {
+    const a = Number(b.amount) || 0, r = by[b.partner];
+    bankBalance += a;
+    if (b.type === 'settle' && (a > 0 || !b.pair)) settlements.push(b);
+    if (b.pair) { if (r) { if (a > 0) r.paidPartner += a; else r.fromPartner -= a; } continue; }
+    if (r) { if (a >= 0) r.deposited += a; else r.fromBank -= a; } else if (a < 0) bankOut -= a; else bankIn += a;
+  }
+  for (const r of rows) r.put = r.spent + r.deposited - r.fromBank + r.paidPartner - r.fromPartner;
+  const total = rows.reduce((a, r) => a + r.put, 0);
+  for (const r of rows) { r.pct = total ? r.put / total : 0; r.should = r.share * total; r.settle = r.put - r.should; }
+  // total = spent + in the bank, when every expense paid from the bank has its bank record
+  const gap = bankOut - bankIn - bankPaid - otherPaid;
+  return { rows, total, spent, bankPaid, otherPaid, bankBalance, bankOut, bankIn, gap, byPayer, settlements };
+}
+
+// A settlement record as «from → to, amount». A bank record with a partner is a transfer between that
+// partner and the bank; a pair is a transfer between two partners.
+export function settleParts(b) {
+  const a = Number(b.amount) || 0;
+  if (b.pair) return a >= 0 ? { from: b.partner, to: b.other, amount: a } : { from: b.other, to: b.partner, amount: -a };
+  return a >= 0 ? { from: b.partner || 'Bank', to: 'Bank', amount: a } : { from: 'Bank', to: b.partner || 'Bank', amount: -a };
+}
+
+// The fewest transfers between partners that bring everyone to their agreed share.
+export function settleSuggestions(rows) {
+  const cred = rows.filter((r) => r.settle > 0.005).map((r) => ({ key: r.key, n: r.settle })).sort((a, b) => b.n - a.n);
+  const debt = rows.filter((r) => r.settle < -0.005).map((r) => ({ key: r.key, n: -r.settle })).sort((a, b) => b.n - a.n);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < debt.length && j < cred.length) {
+    const n = Math.min(debt[i].n, cred[j].n);
+    out.push({ from: debt[i].key, to: cred[j].key, amount: round2(n) });
+    debt[i].n -= n; cred[j].n -= n;
+    if (debt[i].n < 0.005) i++;
+    if (cred[j].n < 0.005) j++;
+  }
+  return out;
+}
+
+// ---------- one item: every record that changed it, with what the stock held after it ----------
+export function itemTrail({ cfg, moves, sales, counts }, kind, item) {
+  const all = [];
+  for (const [col, arr] of [['moves', moves], ['sales', sales], ['counts', counts]]) {
+    for (const r of live(arr)) {
+      if (col === 'counts' && !goodDate(r.date)) continue;
+      if (col !== 'sales' && r.kind !== kind) continue; // other kinds never change this item
+      all.push({ col, r, d: String(r.date || ''), t: tOf(r) });
+    }
+  }
+  all.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : (a.t - b.t) || (PRI[a.col] - PRI[b.col])));
+  const touches = (e) => {
+    const r = e.r;
+    if (e.col === 'moves') return r.kind === kind && moveLines(r).some((l) => l.item === item);
+    if (e.col === 'sales') return kind === 'scarf' ? (r.lines || []).some((l) => l.colour === item) : kind === 'pack' && Number(r.pack?.[item]);
+    return r.kind === kind;
+  };
+  // what the stock showed for the item after the first n records (the same rules as the stock page)
+  const totalAt = (n) => {
+    const part = all.slice(0, n);
+    const pick = (c) => part.filter((x) => x.col === c).map((x) => x.r);
+    const st = computeStock({ cfg, moves: pick('moves'), sales: pick('sales'), counts: pick('counts') });
+    return totals(st.on[kind]).byItem[item] || 0;
+  };
+  const out = [];
+  let prev = 0, i0 = 0;
+  // the opening balance (the counts loaded from the workbook) is one line: what came before it is in it
+  for (let i = 0; i < all.length; i++) if (all[i].col === 'counts' && all[i].r.opening) i0 = i + 1;
+  if (i0) {
+    prev = totalAt(i0);
+    out.push({ col: 'opening', r: all[i0 - 1].r, change: prev, after: prev, direct: true });
+  }
+  for (let i = i0; i < all.length; i++) {
+    const t = touches(all[i]);
+    if (!t && all[i].col !== 'counts' && kind !== 'scarf') continue;
+    const after = totalAt(i + 1);
+    const change = after - prev;
+    const own = all[i].col === 'counts' ? Number(all[i].r.lines?.[item]) || 0 : null;
+    prev = after;
+    // listed: what names the item, and anything else that changed it (a count, or scarves taken from «كل الألوان»)
+    if (Math.abs(change) < 1e-9 && !(t && all[i].col !== 'counts') && !own) continue;
+    out.push({ col: all[i].col, r: all[i].r, change, after, direct: !!t });
+  }
+  return out;
 }

@@ -23,6 +23,7 @@ export function viewMore(main) {
     <a href="#" id="export">تحميل كل البيانات (Excel)</a>
     ${isPartner() ? `
     <a href="#new/bank">حركة في حساب البنك</a>
+    <a href="#new/settle">تسوية بين الشركاء</a>
     <a href="#upcoming">مدفوعات قادمة${(() => { const n = (S.upcoming || []).filter((u) => !u.del && u.status !== 'paid').length; return n ? ' · ' + n : ''; })()}</a>
     <a href="#more/log">سجل التغييرات</a>
     <a href="#more/settings">الإعدادات: الألوان والقنوات والأسعار</a>
@@ -90,8 +91,10 @@ export async function exportAll() {
       row('رسوم البطاقة', (r) => r.fees), row('الشحن', (r) => r.ship), row('مجمل الربح', (r) => r.gross), row('حكومي', (r) => r.running.Government),
       row('المتجر', (r) => r.running.Store), row('التسويق', (r) => r.running.Marketing), row('التصوير', (r) => r.running.Photography), row('النقل', (r) => r.running.Logistic), row('أخرى', (r) => r.running.other),
       row('الهدايا والعينات', (r) => r.giftsCost), row('التالف', (r) => r.wasteCost), row('فروقات الجرد', (r) => r.countDiff || 0), row('صافي الربح', (r) => r.net), row('الإيراد', (r) => r.revenue), row('كل المدفوعات', (r) => r.cashOut), row('الإيراد ناقص المدفوعات', (r) => r.cashLeft)] });
-    const bal = M.balances(S.money, S.purchases, S.bank);
-    sheets.push({ name: 'الشركاء', rows: [['الشريك', 'دفع', 'النسبة', 'المتفق', 'المفروض', 'التسوية'], ...bal.rows.map((b) => [payerAr(b.key), M.round2(b.paid), M.round2(b.pct), b.share, M.round2(b.should), M.round2(b.settle)])] });
+    const pb = M.partnerBooks(S.money, S.purchases, S.bank);
+    sheets.push({ name: 'الشركاء', rows: [['الشريك', 'صرف بنفسه', 'أودع في البنك', 'استلم من البنك', 'دفع لشريك', 'استلم من شريك', 'ما وضعه', 'النسبة', 'المتفق', 'المفروض', 'التسوية'],
+      ...pb.rows.map((b) => [payerAr(b.key), M.round2(b.spent), M.round2(b.deposited), M.round2(b.fromBank), M.round2(b.paidPartner), M.round2(b.fromPartner), M.round2(b.put), M.round2(b.pct), b.share, M.round2(b.should), M.round2(b.settle)]),
+      ['المجموع', '', '', '', '', '', M.round2(pb.total)], ['صُرف', '', '', '', '', '', M.round2(pb.spent)], ['في البنك', '', '', '', '', '', M.round2(pb.bankBalance)]] });
     sheets.push({ name: 'مدفوعات قادمة', rows: [['الوصف', 'الصنف', 'الكمية', 'النوع', 'المبلغ', 'موعد الدفع', 'الدفع من', 'الحالة', 'تاريخ الدفع'], ...(S.upcoming || []).filter((u) => !u.del).map((u) => [u.text || '', u.item ? itemAr(u.item) : '', u.qty || '', typeAr(u.type), u.amount || 0, u.date || '', u.payer ? payerAr(u.payer) : '', u.status === 'paid' ? 'مدفوعة' : 'قادمة', u.paidOn || ''])] });
     let log = [];
     try { log = await fetchAllLog(); } catch (e) { toast('تعذّر تحميل سجل التغييرات: ' + errText(e), 'bad'); }
