@@ -4,7 +4,7 @@ import { S, isPartner } from './data.js';
 import * as M from './model.js';
 import { esc, fmtN, fmtSAR, fmtDate, bdi } from './ui.js';
 import { rememberBack, restoreBack } from './v_history.js';
-import { SUPPLIER, GIFTS, WASTE, USED, SEW_SINK, KIND_AR, OVERHEAD_ITEMS, itemAr, placeAr, payerAr, swatch, placesOf } from './const.js';
+import { SUPPLIER, GIFTS, WASTE, USED, SEW_SINK, KIND_AR, OVERHEAD_ITEMS, SPREAD_ITEMS, itemAr, placeAr, payerAr, swatch, placesOf } from './const.js';
 
 let filter = 'cost';
 const signed = (n) => bdi((n > 0 ? '+' : n < 0 ? '\u2212' : '') + fmtN(Math.abs(n), Number.isInteger(n) ? 0 : 2));
@@ -121,9 +121,26 @@ function itemCost(key, V, L, box) {
 const SCARF_GROUPS = [
   ['شراء الشالات', (p) => p.item === 'Scarf'],
   ['الخياطة', (p) => !!S.cfg?.sewing?.[p.item] || M.PRODUCTION.includes(p.item)],
-  ['الإصلاح والإكراميات ومصاريف «تصنيع»', (p) => OVERHEAD_ITEMS.includes(p.item) || (!p.item && p.type === 'Manufacturing')],
+  ['الإصلاح ومصاريف «تصنيع»', (p) => (OVERHEAD_ITEMS.includes(p.item) && !SPREAD_ITEMS.includes(p.item)) || (!p.item && p.type === 'Manufacturing')],
+  ['الإكراميات والحمالي', (p) => SPREAD_ITEMS.includes(p.item)],
 ];
 const HIST_AR = { open: 'الافتتاح', buy: 'شراء شالات', sew: 'خياطة', use: 'مستلزمات الخياطة', over: 'إصلاح أو إكرامية أو «تصنيع»' };
+// what a finished and a raw scarf were made of at the opening (finished from finParts, raw from rawParts)
+function openingTable(ms, fp) {
+  const rp = ms.rawParts;
+  const row = (label, f, r) => `<tr><th>${label}</th><td>${f === null ? '—' : money(f)}</td>${rp ? `<td>${r === null ? '—' : money(r)}</td>` : ''}</tr>`;
+  const split = typeof fp.tips === 'number';
+  return `<table class="tbl${rp ? ' wide cost' : ''}">
+    ${rp ? '<tr class="th"><th></th><th>جاهز</th><th>خام</th></tr>' : ''}
+    ${row('الشال', fp.scarf, rp ? rp.scarf : null)}
+    ${row('الخياطة', fp.sewing, null)}
+    ${row('الجلد وNFC والطقطق', fp.supplies, null)}
+    ${split ? row('الإصلاح ومصاريف «تصنيع»', fp.overhead, null) + row('الإكراميات والحمالي', fp.tips, rp ? rp.tips || 0 : null)
+    : row('الإصلاح والإكراميات ومصاريف «تصنيع»', fp.overhead, null)}
+    ${row('أخرى (كروت وتقريب)', fp.other, null)}
+    <tr class="strong"><th>المجموع</th><td>${money(ms.u.fin)}</td>${rp ? `<td>${money(ms.u.raw)}</td>` : ''}</tr>
+  </table>`;
+}
 function scarfCost(V, L) {
   const ms = S.money?.mapStart;
   const parts = ms?.finParts;
@@ -142,16 +159,9 @@ function scarfCost(V, L) {
     <p class="muted small">التكلفة واحدة لكل الألوان: الجاهز له متوسط، والخام له متوسط.</p>
   </section>
   <section class="card rep">
-    <h2>الشال الجاهز عند الافتتاح (31 ديسمبر)</h2>
-    ${parts ? `<table class="tbl">
-      <tr><th>الشال</th><td>${money(parts.scarf)}</td></tr>
-      <tr><th>الخياطة</th><td>${money(parts.sewing)}</td></tr>
-      <tr><th>الجلد وNFC والطقطق</th><td>${money(parts.supplies)}</td></tr>
-      <tr><th>الإصلاح والإكراميات ومصاريف «تصنيع»</th><td>${money(parts.overhead)}</td></tr>
-      <tr><th>أخرى (كروت وتقريب)</th><td>${money(parts.other)}</td></tr>
-      <tr class="strong"><th>المجموع</th><td>${money(ms.u.fin)}</td></tr>
-    </table>` : `<p class="eq">${money(ms.u.fin)}</p>`}
-    <p class="muted small">كل ما صُرف على الشالات حتى الافتتاح، بعد ما خرج منها مع المبيعات والهدايا والتالف بتكلفته يومها، وبعد الخام بسعر الشال (${money(ms.u.raw)}): الباقي على ${fmtN(Math.round(L.hist.fin?.find((h) => h.kind === 'open')?.q || 0))} شالاً جاهزاً.</p>
+    <h2>تكلفة الشال عند الافتتاح (31 ديسمبر)</h2>
+    ${parts ? openingTable(ms, parts) : `<p class="eq">${money(ms.u.fin)}</p>`}
+    <p class="muted small">الجاهز: كل ما صُرف على الشالات حتى الافتتاح، بعد ما خرج منها مع المبيعات والهدايا والتالف بتكلفته يومها، وبعد الخام بسعره (${money(ms.u.raw)}): الباقي على ${fmtN(Math.round(L.hist.fin?.find((h) => h.kind === 'open')?.q || 0))} شالاً جاهزاً.${ms.rawParts ? ' الإكراميات والحمالي بالتساوي على كل الشالات في المخزون، الجاهز والخام.' : ''}</p>
   </section>` : ''}
   <section class="card rep">
     <h2>${L ? 'ما صُرف حتى الافتتاح' : 'المصروفات'}</h2>
@@ -164,6 +174,6 @@ function scarfCost(V, L) {
     <table class="tbl wide cost"><tr class="th"><th></th><th>العدد</th><th>المبلغ</th><th>المتوسط بعدها</th></tr>
       ${later.map((h) => `<tr><th>${fmtDate(h.date, true)} · ${esc(HIST_AR[h.kind] || h.kind)} · ${h.k === 'fin' ? 'جاهز' : 'خام'}<small>${esc(pName(h))}</small></th><td>${signed(h.dq)}</td><td>${money(h.dv)}</td><td>${h.u === null ? '—' : money(h.u)}</td></tr>`).join('')}
     </table>
-    <p class="muted small">الخياطة تنقل الشالات من خام إلى جاهز مع الخياطة والمستلزمات، والإصلاح والإكراميات تُضاف للجاهز.</p>
+    <p class="muted small">الخياطة تنقل الشالات من خام إلى جاهز مع الخياطة والمستلزمات. الإصلاح يُضاف للجاهز، والإكراميات والحمالي على كل الشالات في المخزون (جاهز وخام).</p>
   </section>` : ''}`;
 }

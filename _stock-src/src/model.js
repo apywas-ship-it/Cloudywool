@@ -3,7 +3,7 @@
 //  - costs: moving average from the opening point (money.mapStart, 31 Dec 2026), see ledger() below.
 //    Before it, the workbook's rules: unit cost = everything paid for an item / quantity bought, and a
 //    scarf in sales and gifts = full cost of one scarf (BOM). Every cost that left stock is locked (money.locks).
-import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, WASTE, USED, TO_FIX, RAW, SEW_SINK, REPLACES, OVERHEAD_ITEMS, placesOf } from './const.js';
+import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, WASTE, USED, TO_FIX, RAW, SEW_SINK, REPLACES, OVERHEAD_ITEMS, SPREAD_ITEMS, placesOf } from './const.js';
 
 const live = (arr) => (arr || []).filter((r) => r && !r.del);
 const DATE_RE = /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -400,6 +400,8 @@ export function monthRange(ym) {
 //  - What leaves stock (sale, gift, damage, use, a count that finds less) leaves at the average of that moment.
 //    That cost is locked (money.locks[record id] = { u: { pool: unit }, f: card fee rate }), so nothing recorded
 //    later changes it. Records before the opening point are locked at the cost the app showed when they were made.
+// Tips and porters go on every scarf in stock (raw and finished, by count); repairs and other manufacturing costs
+// on the finished ones.
 // money.mapStart = { date, t, raw: raw scarves, print: printed boxes, u: { pool: unit cost at the opening } }:
 // the opening stock is what the app held at that moment (date, then time), valued at those units.
 export const PRINT = 'Box printing (per box)';
@@ -512,11 +514,17 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
     if (!p.item) { if (p.type === 'Manufacturing') P('fin').v += amt; return 'over'; }
     if (stockItem(p.item)) { if (!(linked[p.id] || []).length) P(p.item === 'Scarf' ? 'raw' : p.item).v += amt; return 'buy'; }
     if (p.item === PRINT) { printQ += q; P(PRINT).v += amt; return 'buy'; }
+    if (SPREAD_ITEMS.includes(p.item)) {
+      // tips and porters: on every scarf in stock, raw and finished alike, by count
+      const all = Math.max(0, tot[SC] || 0), rq = Math.max(0, Math.min(rawQ, all));
+      if (all > 0) { P('raw').v += amt * rq / all; P('fin').v += amt * (all - rq) / all; } else P('fin').v += amt;
+      return 'over';
+    }
     if (PRODUCTION.includes(p.item)) {
       const n = Math.max(0, Math.min(q, rawQ));
       if (n > 0) { const u = unitOf('raw'); P('raw').v -= n * u; rawQ -= n; P('fin').v += n * u; }
     }
-    P('fin').v += amt; // the sewing itself, repairs, tips, any other manufacturing cost
+    P('fin').v += amt; // the sewing itself, repairs, any other manufacturing cost
     return PRODUCTION.includes(p.item) ? 'sew' : 'over';
   }
 

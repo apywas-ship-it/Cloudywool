@@ -65,6 +65,8 @@ export const REPLACES = { 'Full sewing': ['Edge sewing + leather patch sewing', 
 // Manufacturing costs with no supplies of their own (31 Dec 2026): repairs or alterations and tips. Their total,
 // with any «تصنيع» expense that has no item, is spread over every scarf bought, as part of the scarf cost.
 export const OVERHEAD_ITEMS = ['Repair', 'Tips'];
+// tips and porters: on every scarf in stock, raw and finished alike (repairs stay on the finished ones)
+export const SPREAD_ITEMS = ['Tips'];
 
 export const KIND_AR = { scarf: 'الشالات', supply: 'المستلزمات', pack: 'التغليف' };
 
