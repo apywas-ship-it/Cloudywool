@@ -3,7 +3,7 @@
 //  - stock = last count of a place + moves, sales and purchases recorded after that count
 //  - unit cost = everything paid for an item / quantity bought
 //  - scarf cost in sales and gifts = full cost of one scarf (BOM)
-import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, WASTE, USED, TO_FIX, RAW, REPLACES, placesOf } from './const.js';
+import { ALL_COLOURS, MAIN, SUPPLIER, GIFTS, WASTE, USED, TO_FIX, RAW, REPLACES, OVERHEAD_ITEMS, placesOf } from './const.js';
 
 const live = (arr) => (arr || []).filter((r) => r && !r.del);
 const DATE_RE = /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -208,11 +208,18 @@ export function costModel(money, purchases) {
   const u = unitCosts(purchases);
   const bomQty = money?.bomQty || {};
   const unit = (k) => u[k] || (REPLACES[k] || []).reduce((a, r) => a + (u[r] || 0), 0);
-  const bom = Object.entries(bomQty).reduce((a, [k, n]) => a + unit(k) * Number(n || 0), 0);
+  // other manufacturing costs (repairs, tips, «تصنيع» expenses with no item), spread over every scarf bought
+  let overhead = 0, scarves = 0;
+  for (const p of live(purchases)) {
+    if (p.item === 'Scarf') scarves += Number(p.qty) || 0;
+    if (OVERHEAD_ITEMS.includes(p.item) || (!p.item && p.type === 'Manufacturing')) overhead += Number(p.amount) || 0;
+  }
+  const overPerScarf = scarves > 0 ? overhead / scarves : 0;
+  const bom = Object.entries(bomQty).reduce((a, [k, n]) => a + unit(k) * Number(n || 0), 0) + overPerScarf;
   const scarf = u['Scarf'] || 0;
   const boxPrint = u['Box printing (per box)'] || 0;
   const extrasPerBox = boxPrint + u.__tissueAvg + (u['Sticker - inside'] || 0) + (u['Sticker - outside'] || 0) + (u['Story card'] || 0);
-  return { u, bom, scarf, boxPrint, extrasPerBox, bomQty, cardFee: Number(money?.cardFee ?? 0.03) };
+  return { u, bom, scarf, boxPrint, extrasPerBox, bomQty, overhead, overPerScarf, cardFee: Number(money?.cardFee ?? 0.03) };
 }
 
 const BOXES = ['One-scarf box', 'Two-scarf box'];
@@ -256,7 +263,8 @@ export function pnl({ cfg, money, purchases, sales, moves, stock, from, to }) {
   const P = live(purchases).filter((p) => inRange(p.date, from, to));
   r.running = {};
   let noItem = 0;
-  for (const p of P) if (!p.item) noItem += Number(p.amount) || 0;
+  // «تصنيع» expenses are part of the scarf cost, so they count when scarves are sold, not here
+  for (const p of P) if (!p.item && p.type !== 'Manufacturing') noItem += Number(p.amount) || 0;
   for (const t of RUNNING) r.running[t] = P.filter((p) => !p.item && p.type === t).reduce((a, p) => a + (Number(p.amount) || 0), 0);
   r.running.other = noItem - RUNNING.reduce((a, t) => a + r.running[t], 0);
   let gifts = 0, rawGifts = 0, waste = 0;

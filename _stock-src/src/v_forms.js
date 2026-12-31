@@ -4,7 +4,7 @@ import * as M from './model.js';
 import { $, $$, esc, fmtN, fmtSAR, today, maxDate, isDate, num, toast, bdi } from './ui.js';
 import { go } from './nav.js';
 import {
-  ALL_COLOURS, MAIN, SUPPLIER, GIFTS, SEW_SINK, TO_FIX, RAW, WASTE, FACTORY, itemAr, typeAr, payerAr, placeAr, swatch, sortColours, placesOf,
+  ALL_COLOURS, MAIN, SUPPLIER, GIFTS, SEW_SINK, TO_FIX, RAW, WASTE, FACTORY, OVERHEAD_ITEMS, itemAr, typeAr, payerAr, placeAr, swatch, sortColours, placesOf,
 } from './const.js';
 
 const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(label ?? v)}</option>`;
@@ -548,7 +548,7 @@ export function formPurchase(main, rec) {
       sew.textContent = 'يُخصم من المستلزمات: ' + use.map((u) => `${itemAr(u.item)} ${fmtN(u.qty)} من ${u.from}`).join('، ');
     } else sew.hidden = true;
     if (!f.type.value && !rec) {
-      const guess = item === 'Scarf' ? 'Goods' : cfg.sewing?.[item] ? 'Manufacturing' : it?.group === 'pack' ? 'Packging' : it?.group === 'supply' ? 'Purchases' : '';
+      const guess = item === 'Scarf' ? 'Goods' : (cfg.sewing?.[item] || OVERHEAD_ITEMS.includes(item)) ? 'Manufacturing' : it?.group === 'pack' ? 'Packging' : it?.group === 'supply' ? 'Purchases' : '';
       if (guess) f.type.value = guess;
     }
   }
@@ -559,7 +559,9 @@ export function formPurchase(main, rec) {
     e.preventDefault();
     const bad = (m) => showErr(f, m);
     const item = f.item.value;
-    const qty = f.qty.value.trim() ? num(f.qty.value) : 0, amount = num(f.amount.value);
+    let qty = f.qty.value.trim() ? num(f.qty.value) : 0;
+    if (OVERHEAD_ITEMS.includes(item) && !qty) qty = 1; // a repair or a tip: the count is optional
+    const amount = num(f.amount.value);
     if (!f.text.value.trim() && !item) return bad('الوصف مطلوب.');
     if (!Number.isFinite(amount)) return bad('المبلغ مطلوب (0 أو أكثر).');
     if (item && (!Number.isFinite(qty) || qty === 0)) return bad('الكمية مطلوبة لهذا الصنف.');

@@ -2,7 +2,7 @@
 import { S, editRec } from './data.js';
 import * as M from './model.js';
 import { $, esc, fmtN, fmtSAR, fmtMonth, toast, bdi } from './ui.js';
-import { itemAr, payerAr, typeAr } from './const.js';
+import { itemAr, payerAr, typeAr, OVERHEAD_ITEMS } from './const.js';
 
 let period = 'all';
 let armed = null; // upcoming payment waiting for a second tap
@@ -82,7 +82,7 @@ export function viewReports(main) {
       <tr class="${be.real === null ? 'strong' : ''}"><th>بسعر البيع المحدد (${fmtSAR(be.price)})</th><td>${be.pieces === null ? '—' : fmtN(be.pieces)}</td></tr>
       ${line('ربح الشال بالسعر المحدد', be.perPiece, 'sub')}
     </table>
-    <p class="muted small">ربح الشال = السعر ناقص رسوم البطاقة (${fmtN(cm.cardFee * 100, 1)}%) وتكلفة الشال الكاملة ${fmtSAR(cm.bom)} (شال ${fmtSAR(cm.scarf)} + خياطة وطقطق وجلد وNFC وكرت العناية) وعلبة وإضافاتها. السعر المحدد يتغير من الإعدادات.</p>
+    <p class="muted small">ربح الشال = السعر ناقص رسوم البطاقة (${fmtN(cm.cardFee * 100, 1)}%) وتكلفة الشال الكاملة ${fmtSAR(cm.bom)} (شال ${fmtSAR(cm.scarf)} + خياطة وطقطق وجلد وNFC وكرت العناية${cm.overPerScarf ? ` + تصنيع إضافي ${fmtSAR(cm.overPerScarf)}` : ''}) وعلبة وإضافاتها. السعر المحدد يتغير من الإعدادات.</p>
   </section>
 
   <section class="card rep">
@@ -121,7 +121,8 @@ export function viewReports(main) {
   <section class="card rep">
     <h2>تكلفة الوحدة</h2>
     <table class="tbl">
-      ${Object.entries(cm.u).filter(([k]) => !k.startsWith('__')).map(([k, u]) => `<tr><th>${esc(itemAr(k))}</th><td dir="ltr">${fmtN(u, 2)}</td></tr>`).join('')}
+      ${Object.entries(cm.u).filter(([k]) => !k.startsWith('__') && !OVERHEAD_ITEMS.includes(k)).map(([k, u]) => `<tr><th>${esc(itemAr(k))}</th><td dir="ltr">${fmtN(u, 2)}</td></tr>`).join('')}
+      ${cm.overPerScarf ? `<tr><th>تصنيع إضافي لكل شال <small>(إصلاح وإكراميات وغيرها)</small></th><td dir="ltr">${fmtN(cm.overPerScarf, 2)}</td></tr>` : ''}
     </table>
   </section>
   ${upcoming.length ? `<section class="card rep"><h2>مدفوعات قادمة</h2><table class="tbl up">${upcoming.map((u) => `<tr><th>${esc(u.text)}${u.type ? ' <small>' + esc(typeAr(u.type)) + '</small>' : ''}</th><td>${u.amount ? money(u.amount) : '—'}</td><td class="act-cell"><button type="button" class="link ${armed === u.id ? 'armed' : ''}" data-paid="${esc(u.id)}" ${armed === u.id ? 'data-sure="1"' : ''}>${armed === u.id ? 'تأكيد' : 'تم الدفع'}</button></td></tr>`).join('')}</table>

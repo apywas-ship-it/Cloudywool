@@ -42,6 +42,8 @@ export const ITEM_AR = {
   'Edge sewing + leather patch sewing': 'خياطة الأطراف والجلد',
   'Snap sewing': 'خياطة الطقطق',
   'Full sewing': 'الخياطة كاملة',
+  'Repair': 'إصلاح/تعديل',
+  'Tips': 'إكرامية',
   'Box printing (per box)': 'طباعة العلب',
   'Snaps (size 12)': 'طقطق مقاس 12',
   'NFC tag': 'شريحة NFC',
@@ -60,6 +62,9 @@ export const itemAr = (k) => ITEM_AR[k] || k;
 // One service that took over from others (29 Dec 2026: all sewing at مصنع كيان in one payment). Until it has a
 // price of its own (its first payment), the scarf cost counts the services it replaced.
 export const REPLACES = { 'Full sewing': ['Edge sewing + leather patch sewing', 'Snap sewing'] };
+// Manufacturing costs with no supplies of their own (31 Dec 2026): repairs or alterations and tips. Their total,
+// with any «تصنيع» expense that has no item, is spread over every scarf bought, as part of the scarf cost.
+export const OVERHEAD_ITEMS = ['Repair', 'Tips'];
 
 export const KIND_AR = { scarf: 'الشالات', supply: 'المستلزمات', pack: 'التغليف' };
 
