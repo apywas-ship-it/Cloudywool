@@ -498,6 +498,18 @@ export function purchaseMoves(cfg, p, pid, stock) {
 // The stock moves a purchase made, as they are now (not as they were when its form opened).
 export const linkedMoves = (pid) => S.moves.filter((m) => m.pid === pid && !m.del).map((m) => m.id);
 
+// Items an expense (or a payment still to make) can be for; retired ones only when the record already uses them.
+function itemGroups(cfg, current) {
+  const offered = (group) => (cfg.items || []).filter((i) => i.group === group && i.key !== 'Scarf' && (!i.retired || i.key === current)).map((i) => [i.key, itemAr(i.key)]);
+  return [
+    ['مصروف بدون صنف', [['', 'مصروف (بدون صنف)']]],
+    ['شالات', [['Scarf', itemAr('Scarf')]]],
+    ['مستلزمات', offered('supply')],
+    ['تغليف', offered('pack')],
+    ['خدمات (تكلفة فقط)', offered('cost')],
+  ];
+}
+const itemSelect = (groups, sel) => `<select id="item" name="item">${groups.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([v, l]) => opt(v, l, sel)).join('')}</optgroup>`).join('')}</select>`;
 const payersOf = (money) => Array.from(new Set([...(money.payers || []), ...(money.partners || []).map((p) => p.key)]));
 const typesOf = (money) => Array.from(new Set([...(money.types || []), ...Object.keys({ Goods: 1, Manufacturing: 1, Purchases: 1, Packging: 1, Branding: 1, Sample: 1, Logistic: 1, Marketing: 1, Photography: 1, Store: 1, Government: 1 })]));
 
@@ -506,23 +518,15 @@ export function formPurchase(main, rec, params) {
   const cfg = S.cfg, money = S.money || {};
   const upId = params?.get?.('up');
   const up = !rec && upId ? (S.upcoming || []).find((u) => u.id === upId && !u.del && u.status !== 'paid') : null;
-  const st = rec ? { ...rec } : { date: today(), text: up?.text || '', item: '', qty: '', amount: up?.amount || '', payer: up?.payer || (money.partners || [])[0]?.key || '', type: up?.type || '', place: MAIN, remarks: up?.remarks || '' };
-  // retired items (like the two old sewing services) only when the record being edited uses them
-  const offered = (group) => (cfg.items || []).filter((i) => i.group === group && i.key !== 'Scarf' && (!i.retired || i.key === st.item)).map((i) => [i.key, itemAr(i.key)]);
-  const groups = [
-    ['مصروف بدون صنف', [['', 'مصروف (بدون صنف)']]],
-    ['شالات', [['Scarf', itemAr('Scarf')]]],
-    ['مستلزمات', offered('supply')],
-    ['تغليف', offered('pack')],
-    ['خدمات (تكلفة فقط)', offered('cost')],
-  ];
+  const st = rec ? { ...rec } : { date: today(), text: up?.text || '', item: up?.item || '', qty: up?.qty || '', amount: up?.amount || '', payer: up?.payer || (money.partners || [])[0]?.key || '', type: up?.type || '', place: MAIN, remarks: up?.remarks || '' };
+  const groups = itemGroups(cfg, st.item);
   const payers = payersOf(money), types = typesOf(money);
   main.innerHTML = `${head(rec ? 'تعديل شراء أو مصروف' : up ? 'دفع دفعة قادمة' : 'شراء أو مصروف', rec ? '#rec/purchases/' + rec.id : up ? '#upcoming' : '#stock')}
   ${up ? `<p class="note">عند الحفظ يُسجَّل المصروف وتُغلق الدفعة القادمة «${esc(up.text)}». عدّل المبلغ أو التاريخ أو اختر الصنف إذا لزم.</p>` : ''}
   <form class="card form" id="f" novalidate>
     <label for="text">الوصف</label><input id="text" name="text" value="${esc(st.text)}" maxlength="120" placeholder="مثلاً: طقطق كرتون">
     <label for="item">الصنف</label>
-    <select id="item" name="item">${groups.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([v, l]) => opt(v, l, st.item)).join('')}</optgroup>`).join('')}</select>
+    ${itemSelect(groups, st.item)}
     <div class="grid2">
       <div><label for="qty">الكمية</label><input id="qty" name="qty" type="text" inputmode="decimal" dir="ltr" value="${esc(st.qty ?? '')}"></div>
       <div><label for="amount">المبلغ</label><input id="amount" name="amount" type="text" inputmode="decimal" dir="ltr" value="${esc(st.amount ?? '')}" placeholder="ر.س"></div>
@@ -620,15 +624,17 @@ export function formBank(main, rec) {
 // A payment still to make. «تم الدفع» opens the expense form filled from it; saving it closes the payment.
 export function formUpcoming(main, rec) {
   const money = S.money || {};
-  const st = rec ? { ...rec } : { text: '', amount: '', date: '', type: '', payer: '', remarks: '' };
+  const st = rec ? { ...rec } : { text: '', item: '', qty: '', amount: '', date: '', type: '', payer: '', remarks: '' };
   const paid = rec && rec.status === 'paid';
   main.innerHTML = `${head(rec ? 'تعديل دفعة قادمة' : 'دفعة قادمة', '#upcoming')}
   <form class="card form" id="f" novalidate>
     <label for="text">الوصف</label><input id="text" name="text" value="${esc(st.text || '')}" maxlength="120" placeholder="مثلاً: طباعة العلب">
+    <label for="item">الصنف <small>(اختياري: يدخل المصروف عند الدفع)</small></label>${itemSelect(itemGroups(S.cfg || {}, st.item), st.item || '')}
     <div class="grid2">
+      <div><label for="qty">الكمية</label><input id="qty" name="qty" type="text" inputmode="decimal" dir="ltr" value="${esc(st.qty || '')}"></div>
       <div><label for="amount">المبلغ</label><input id="amount" name="amount" type="text" inputmode="decimal" dir="ltr" value="${esc(st.amount || '')}" placeholder="ر.س"></div>
-      <div><label for="due">موعد الدفع <small>(اختياري)</small></label><input id="due" name="due" type="date" value="${esc(st.date || '')}"></div>
     </div>
+    <label for="due">موعد الدفع <small>(اختياري)</small></label><input id="due" name="due" type="date" value="${esc(st.date || '')}">
     <div class="grid2">
       <div><label for="payer">الدفع من <small>(اختياري)</small></label><select id="payer" name="payer">${opt('', 'لم يُحدد', st.payer || '')}${payersOf(money).map((p) => opt(p, payerAr(p), st.payer || '')).join('')}</select></div>
       <div><label for="type">النوع</label><select id="type" name="type">${opt('', 'اختيار', st.type || '')}${typesOf(money).map((t) => opt(t, typeAr(t), st.type || '')).join('')}</select></div>
@@ -645,8 +651,10 @@ export function formUpcoming(main, rec) {
     const amount = f.amount.value.trim() ? num(f.amount.value) : 0;
     if (!f.text.value.trim()) return showErr(f, 'الوصف مطلوب.');
     if (!Number.isFinite(amount) || amount < 0) return showErr(f, 'المبلغ غير صحيح.');
+    const qty = f.qty.value.trim() ? num(f.qty.value) : 0;
+    if (!Number.isFinite(qty) || qty < 0) return showErr(f, 'الكمية غير صحيحة.');
     if (f.due.value && !isDate(f.due.value)) return showErr(f, 'التاريخ غير صحيح.');
-    const data = { text: f.text.value.trim(), amount, date: f.due.value || null, payer: f.payer.value, type: f.type.value, remarks: f.remarks.value.trim() };
+    const data = { text: f.text.value.trim(), item: f.item.value, qty: f.item.value ? qty : 0, amount, date: f.due.value || null, payer: f.payer.value, type: f.type.value, remarks: f.remarks.value.trim() };
     const text = `دفعة قادمة: ${data.text}${amount ? ' — ' + fmtSAR(amount) : ''}`;
     const res = rec ? editRec('upcoming', rec.id, data, 'تعديل: ' + text) : addRec('upcoming', { ...data, status: '', src: 'manual' }, text);
     done(res, 'تم الحفظ', '#upcoming');

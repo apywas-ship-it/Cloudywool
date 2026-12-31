@@ -91,7 +91,7 @@ export async function exportAll() {
       row('الهدايا والعينات', (r) => r.giftsCost), row('التالف', (r) => r.wasteCost), row('صافي الربح', (r) => r.net), row('الإيراد', (r) => r.revenue), row('كل المدفوعات', (r) => r.cashOut), row('الإيراد ناقص المدفوعات', (r) => r.cashLeft)] });
     const bal = M.balances(S.money, S.purchases, S.bank);
     sheets.push({ name: 'الشركاء', rows: [['الشريك', 'دفع', 'النسبة', 'المتفق', 'المفروض', 'التسوية'], ...bal.rows.map((b) => [payerAr(b.key), M.round2(b.paid), M.round2(b.pct), b.share, M.round2(b.should), M.round2(b.settle)])] });
-    sheets.push({ name: 'مدفوعات قادمة', rows: [['الوصف', 'النوع', 'المبلغ', 'موعد الدفع', 'الدفع من', 'الحالة', 'تاريخ الدفع'], ...(S.upcoming || []).filter((u) => !u.del).map((u) => [u.text || '', typeAr(u.type), u.amount || 0, u.date || '', u.payer ? payerAr(u.payer) : '', u.status === 'paid' ? 'مدفوعة' : 'قادمة', u.paidOn || ''])] });
+    sheets.push({ name: 'مدفوعات قادمة', rows: [['الوصف', 'الصنف', 'الكمية', 'النوع', 'المبلغ', 'موعد الدفع', 'الدفع من', 'الحالة', 'تاريخ الدفع'], ...(S.upcoming || []).filter((u) => !u.del).map((u) => [u.text || '', u.item ? itemAr(u.item) : '', u.qty || '', typeAr(u.type), u.amount || 0, u.date || '', u.payer ? payerAr(u.payer) : '', u.status === 'paid' ? 'مدفوعة' : 'قادمة', u.paidOn || ''])] });
     let log = [];
     try { log = await fetchAllLog(); } catch (e) { toast('تعذّر تحميل سجل التغييرات: ' + errText(e), 'bad'); }
     sheets.push({ name: 'سجل التغييرات', rows: [['الوقت (الرياض)', 'الشخص', 'العملية', 'التفاصيل'], ...log.map((l) => [tsText(l.atMs), nameOfEmail(l.by), ACT_AR[l.act] || l.act, l.text || ''])] });
@@ -253,7 +253,7 @@ export function viewUpcoming(main) {
   const t = today();
   const row = (u) => {
     const late = u.date && u.date < t;
-    const meta = [u.type ? typeAr(u.type) : '', u.payer ? 'من ' + payerAr(u.payer) : '', u.date ? (late ? 'متأخرة · ' : 'موعدها ') + fmtDate(u.date) : ''].filter(Boolean).join(' · ');
+    const meta = [u.item ? itemAr(u.item) + (u.qty ? ' ×' + fmtN(u.qty) : '') : '', u.type ? typeAr(u.type) : '', u.payer ? 'من ' + payerAr(u.payer) : '', u.date ? (late ? 'متأخرة · ' : 'موعدها ') + fmtDate(u.date) : ''].filter(Boolean).join(' · ');
     return `<li class="row up${late ? ' late' : ''}"><a class="row-main" href="#edit/upcoming/${esc(u.id)}"><b>${esc(u.text || '—')}</b>${meta ? `<small>${esc(meta)}</small>` : ''}</a>`
       + `<span class="amt">${u.amount ? fmtSAR(u.amount) : '—'}</span><a class="btn slim" href="#new/purchase?up=${esc(u.id)}">تم الدفع</a></li>`;
   };
