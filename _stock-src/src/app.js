@@ -6,8 +6,8 @@ import { form } from './nav.js';
 import { viewStock } from './v_stock.js';
 import { viewHistory, viewRecord, canEdit, keepHistoryPlace } from './v_history.js';
 import { viewReports } from './v_reports.js';
-import { viewMore, viewLog, viewUsers, viewSettings } from './v_more.js';
-import { formSale, formMove, formCount, formPurchase, formBank } from './v_forms.js';
+import { viewMore, viewLog, viewUsers, viewSettings, viewUpcoming } from './v_more.js';
+import { formSale, formMove, formCount, formPurchase, formBank, formUpcoming } from './v_forms.js';
 
 let root = null, off = null, formOpen = '', started = false;
 
@@ -57,6 +57,7 @@ export async function startApp(rootEl, user) {
         <a href="#new/move" data-close><b>نقل أو إخراج</b><small>لخياط، للتصوير، هدية، تالف… عدة ألوان مرة واحدة</small></a>
         <a href="#new/count" data-close><b>جرد</b><small>العدد الفعلي في مكان</small></a>
         ${role === 'partner' ? '<a href="#new/purchase" data-close><b>شراء أو مصروف</b><small>يدخل المخزون والحسابات</small></a>' : ''}
+        ${role === 'partner' ? '<a href="#new/upcoming" data-close><b>دفعة قادمة</b><small>تُسجَّل الآن، وعند الدفع تُغلق بضغطة</small></a>' : ''}
         <button type="button" class="btn ghost" data-close>إلغاء</button>
       </div>
     </div>`;
@@ -118,7 +119,7 @@ function route() {
   }
   form.dirty = false;
   keepHistoryPlace(a);
-  const tab = ['stock', 'history', 'reports', 'more'].includes(a) ? a : a === 'rec' ? 'history' : '';
+  const tab = ['stock', 'history', 'reports', 'more'].includes(a) ? a : a === 'rec' ? 'history' : a === 'upcoming' ? 'more' : '';
   root.querySelectorAll('.tabbar [data-t]').forEach((el) => el.classList.toggle('on', el.dataset.t === tab));
   $('#title', root).textContent = TITLES[tab] || '';
   formOpen = '';
@@ -130,16 +131,16 @@ function route() {
     main.innerHTML = `<div class="card"><h2>البيانات غير جاهزة بعد</h2><p class="hint">${isPartner() ? 'بيانات ملف الإكسل لم تُستورد بعد.' : 'النظام قيد التجهيز، ويظهر المخزون هنا عند الجاهزية.'}</p></div>`;
     return;
   }
-  if (a === 'reports' && !isPartner()) { location.hash = '#stock'; return; }
+  if ((a === 'reports' || a === 'upcoming') && !isPartner()) { location.hash = '#stock'; return; }
   window.scrollTo(0, 0);
   try {
     if (a === 'new' || a === 'edit') {
       const rec = a === 'edit' ? (S[b] || []).find((x) => x.id === c) : null;
       if (a === 'edit' && (!rec || !canEdit(b, rec))) { location.hash = '#history'; return; }
-      const kind = a === 'new' ? b : { sales: 'sale', moves: 'move', counts: 'count', purchases: 'purchase', bank: 'bank' }[b];
-      const fn = ({ sale: formSale, move: formMove, count: formCount, purchase: formPurchase, bank: formBank })[kind];
+      const kind = a === 'new' ? b : { sales: 'sale', moves: 'move', counts: 'count', purchases: 'purchase', bank: 'bank', upcoming: 'upcoming' }[b];
+      const fn = ({ sale: formSale, move: formMove, count: formCount, purchase: formPurchase, bank: formBank, upcoming: formUpcoming })[kind];
       if (!fn) { location.hash = '#stock'; return; }
-      if ((kind === 'purchase' || kind === 'bank') && !isPartner()) { location.hash = '#stock'; return; }
+      if ((kind === 'purchase' || kind === 'bank' || kind === 'upcoming') && !isPartner()) { location.hash = '#stock'; return; }
       formOpen = here;
       root.classList.add('in-form');
       $('#title', root).textContent = '';
@@ -157,6 +158,7 @@ function renderPassive(main, a, b, c, params) {
   if (a === 'history') return viewHistory(main, params);
   if (a === 'rec') return viewRecord(main, b, c);
   if (a === 'reports') return viewReports(main);
+  if (a === 'upcoming') return viewUpcoming(main);
   if (a === 'more' && b === 'log' && isPartner()) return viewLog(main);
   if (a === 'more' && b === 'users' && isPartner()) return viewUsers(main);
   if (a === 'more' && b === 'settings' && isPartner()) return viewSettings(main);

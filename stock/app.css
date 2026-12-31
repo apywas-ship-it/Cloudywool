@@ -271,3 +271,10 @@ bdi{unicode-bidi:isolate}
 .pl-bot .avail{margin:0}
 .ptotal{margin:8px 0 0;font-size:14px;font-weight:600}
 .pick-hint{margin:6px 0 0}
+
+/* upcoming payments */
+.up-total{margin:0 0 4px} .up-list{margin-top:12px}
+.row.up{padding-inline:0} .row .amt{white-space:nowrap;font-weight:600}
+.row.up .btn.slim{width:auto;flex:0 0 auto;margin:0;min-height:36px;padding:6px 12px;font-size:14px;white-space:nowrap}
+.row.up.late small{color:var(--bad)}
+.row a.row-main{color:inherit;text-decoration:none}

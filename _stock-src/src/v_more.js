@@ -1,7 +1,7 @@
 // More: profile, backup, Excel export, settings, users, change log, sign out.
 import { S, isPartner, saveConfig, setRole, removeRole, fetchLog, fetchAllLog, backupData, signOutAndClear } from './data.js';
 import * as M from './model.js';
-import { $, esc, fmtN, fmtDate, fmtWhen, dayOf, today, num, toast, errText, busy } from './ui.js';
+import { $, esc, fmtN, fmtSAR, fmtDate, fmtWhen, dayOf, today, num, toast, errText, busy } from './ui.js';
 import { ALL_COLOURS, KIND_AR, itemAr, typeAr, payerAr, placeAr, swatch, sortColours, nameOf, nameOfEmail } from './const.js';
 import { buildXlsx, download } from './xlsx.js';
 
@@ -23,6 +23,7 @@ export function viewMore(main) {
     <a href="#" id="export">تحميل كل البيانات (Excel)</a>
     ${isPartner() ? `
     <a href="#new/bank">حركة في حساب البنك</a>
+    <a href="#upcoming">مدفوعات قادمة${(() => { const n = (S.upcoming || []).filter((u) => !u.del && u.status !== 'paid').length; return n ? ' · ' + n : ''; })()}</a>
     <a href="#more/log">سجل التغييرات</a>
     <a href="#more/settings">الإعدادات: الألوان والقنوات والأسعار</a>
     <a href="#more/users">المستخدمون والصلاحيات</a>` : ''}
@@ -90,7 +91,7 @@ export async function exportAll() {
       row('الهدايا والعينات', (r) => r.giftsCost), row('التالف', (r) => r.wasteCost), row('صافي الربح', (r) => r.net), row('الإيراد', (r) => r.revenue), row('كل المدفوعات', (r) => r.cashOut), row('الإيراد ناقص المدفوعات', (r) => r.cashLeft)] });
     const bal = M.balances(S.money, S.purchases, S.bank);
     sheets.push({ name: 'الشركاء', rows: [['الشريك', 'دفع', 'النسبة', 'المتفق', 'المفروض', 'التسوية'], ...bal.rows.map((b) => [payerAr(b.key), M.round2(b.paid), M.round2(b.pct), b.share, M.round2(b.should), M.round2(b.settle)])] });
-    sheets.push({ name: 'مدفوعات قادمة', rows: [['الوصف', 'النوع', 'المبلغ', 'الحالة'], ...(S.upcoming || []).filter((u) => !u.del).map((u) => [u.text || '', typeAr(u.type), u.amount || 0, u.status === 'paid' ? 'مدفوعة' : 'قادمة'])] });
+    sheets.push({ name: 'مدفوعات قادمة', rows: [['الوصف', 'النوع', 'المبلغ', 'موعد الدفع', 'الدفع من', 'الحالة', 'تاريخ الدفع'], ...(S.upcoming || []).filter((u) => !u.del).map((u) => [u.text || '', typeAr(u.type), u.amount || 0, u.date || '', u.payer ? payerAr(u.payer) : '', u.status === 'paid' ? 'مدفوعة' : 'قادمة', u.paidOn || ''])] });
     let log = [];
     try { log = await fetchAllLog(); } catch (e) { toast('تعذّر تحميل سجل التغييرات: ' + errText(e), 'bad'); }
     sheets.push({ name: 'سجل التغييرات', rows: [['الوقت (الرياض)', 'الشخص', 'العملية', 'التفاصيل'], ...log.map((l) => [tsText(l.atMs), nameOfEmail(l.by), ACT_AR[l.act] || l.act, l.text || ''])] });
@@ -241,4 +242,27 @@ export function viewSettings(main) {
       } catch (err2) { bad(errText(err2)); }
     });
   });
+}
+
+// ---------------------------------------------------------------- upcoming payments (partners)
+export function viewUpcoming(main) {
+  const all = (S.upcoming || []).filter((u) => !u.del);
+  const open = all.filter((u) => u.status !== 'paid').sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || (a.sn || 0) - (b.sn || 0));
+  const paid = all.filter((u) => u.status === 'paid').sort((a, b) => String(b.paidOn || '').localeCompare(String(a.paidOn || '')));
+  const total = open.reduce((a, u) => a + (Number(u.amount) || 0), 0);
+  const t = today();
+  const row = (u) => {
+    const late = u.date && u.date < t;
+    const meta = [u.type ? typeAr(u.type) : '', u.payer ? 'من ' + payerAr(u.payer) : '', u.date ? (late ? 'متأخرة · ' : 'موعدها ') + fmtDate(u.date) : ''].filter(Boolean).join(' · ');
+    return `<li class="row up${late ? ' late' : ''}"><a class="row-main" href="#edit/upcoming/${esc(u.id)}"><b>${esc(u.text || '—')}</b>${meta ? `<small>${esc(meta)}</small>` : ''}</a>`
+      + `<span class="amt">${u.amount ? fmtSAR(u.amount) : '—'}</span><a class="btn slim" href="#new/purchase?up=${esc(u.id)}">تم الدفع</a></li>`;
+  };
+  main.innerHTML = `<div class="formhead"><a class="back" href="#more" aria-label="رجوع">→</a><h1>مدفوعات قادمة</h1></div>
+  <section class="card">
+    <p class="up-total">المتبقي: <b>${fmtSAR(total)}</b> · ${fmtN(open.length)} ${open.length === 1 ? 'دفعة' : 'دفعات'}</p>
+    <a class="btn slim" href="#new/upcoming">إضافة دفعة قادمة</a>
+    ${open.length ? `<ul class="list up-list">${open.map(row).join('')}</ul>` : '<p class="muted">لا توجد مدفوعات قادمة.</p>'}
+    <p class="muted small">«تم الدفع» يفتح المصروف جاهزاً من الدفعة، وعند حفظه تُغلق الدفعة.</p>
+  </section>
+  ${paid.length ? `<section class="card"><h2>المدفوعة</h2><ul class="list">${paid.map((u) => `<li class="row"><a class="row-main" href="${u.pid ? '#rec/purchases/' + esc(u.pid) : '#edit/upcoming/' + esc(u.id)}"><b>${esc(u.text || '—')}</b><small>${u.paidOn ? 'دُفعت ' + esc(fmtDate(u.paidOn)) : 'مدفوعة'}</small></a><span class="amt">${u.amount ? fmtSAR(u.amount) : '—'}</span></li>`).join('')}</ul></section>` : ''}`;
 }

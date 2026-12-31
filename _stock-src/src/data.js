@@ -143,12 +143,14 @@ function commit(batch, text) {
 export const newId = (col) => doc(collection(db, col)).id;
 const strip = (d) => { const x = { ...d }; delete x.__id; return x; };
 
-export function addRec(col, data, text, extra = []) {
+// extra: [collection, data] records added with it; updates: [collection, id, patch] records changed with it
+export function addRec(col, data, text, extra = [], updates = []) {
   const ref = data.__id ? doc(db, col, data.__id) : doc(collection(db, col));
   const lr = logRef();
   const b = writeBatch(db);
   b.set(ref, { ...strip(data), ...newStamp(), logId: lr.id });
   for (const [c, d] of extra) b.set(doc(db, c, d.__id || newId(c)), { ...strip(d), ...newStamp(), logId: lr.id });
+  for (const [c, id, patch] of updates) b.update(doc(db, c, id), { ...patch, ...edStamp(), logId: lr.id });
   b.set(lr, logEntry('add', col, ref.id, text));
   return { id: ref.id, done: commit(b, text) };
 }

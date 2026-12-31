@@ -1,5 +1,5 @@
-// Forms: sale, move, count, purchase, bank entry. New records and edits.
-import { S, isPartner, addRec, editRec, newId, removeField } from './data.js';
+// Forms: sale, move, count, purchase, bank entry, upcoming payment. New records and edits.
+import { S, isPartner, addRec, editRec, delRec, newId, removeField } from './data.js';
 import * as M from './model.js';
 import { $, $$, esc, fmtN, fmtSAR, today, maxDate, isDate, num, toast, bdi } from './ui.js';
 import { go } from './nav.js';
@@ -498,9 +498,15 @@ export function purchaseMoves(cfg, p, pid, stock) {
 // The stock moves a purchase made, as they are now (not as they were when its form opened).
 export const linkedMoves = (pid) => S.moves.filter((m) => m.pid === pid && !m.del).map((m) => m.id);
 
-export function formPurchase(main, rec) {
+const payersOf = (money) => Array.from(new Set([...(money.payers || []), ...(money.partners || []).map((p) => p.key)]));
+const typesOf = (money) => Array.from(new Set([...(money.types || []), ...Object.keys({ Goods: 1, Manufacturing: 1, Purchases: 1, Packging: 1, Branding: 1, Sample: 1, Logistic: 1, Marketing: 1, Photography: 1, Store: 1, Government: 1 })]));
+
+// params.up: paying an upcoming payment. The form starts from it, and saving closes it.
+export function formPurchase(main, rec, params) {
   const cfg = S.cfg, money = S.money || {};
-  const st = rec ? { ...rec } : { date: today(), text: '', item: '', qty: '', amount: '', payer: (money.partners || [])[0]?.key || '', type: '', place: MAIN, remarks: '' };
+  const upId = params?.get?.('up');
+  const up = !rec && upId ? (S.upcoming || []).find((u) => u.id === upId && !u.del && u.status !== 'paid') : null;
+  const st = rec ? { ...rec } : { date: today(), text: up?.text || '', item: '', qty: '', amount: up?.amount || '', payer: up?.payer || (money.partners || [])[0]?.key || '', type: up?.type || '', place: MAIN, remarks: up?.remarks || '' };
   // retired items (like the two old sewing services) only when the record being edited uses them
   const offered = (group) => (cfg.items || []).filter((i) => i.group === group && i.key !== 'Scarf' && (!i.retired || i.key === st.item)).map((i) => [i.key, itemAr(i.key)]);
   const groups = [
@@ -510,9 +516,9 @@ export function formPurchase(main, rec) {
     ['تغليف', offered('pack')],
     ['خدمات (تكلفة فقط)', offered('cost')],
   ];
-  const payers = Array.from(new Set([...(money.payers || []), ...(money.partners || []).map((p) => p.key)]));
-  const types = Array.from(new Set([...(money.types || []), ...Object.keys({ Goods: 1, Manufacturing: 1, Purchases: 1, Packging: 1, Branding: 1, Sample: 1, Logistic: 1, Marketing: 1, Photography: 1, Store: 1, Government: 1 })]));
-  main.innerHTML = `${head(rec ? 'تعديل شراء أو مصروف' : 'شراء أو مصروف', rec ? '#rec/purchases/' + rec.id : '#stock')}
+  const payers = payersOf(money), types = typesOf(money);
+  main.innerHTML = `${head(rec ? 'تعديل شراء أو مصروف' : up ? 'دفع دفعة قادمة' : 'شراء أو مصروف', rec ? '#rec/purchases/' + rec.id : up ? '#upcoming' : '#stock')}
+  ${up ? `<p class="note">عند الحفظ يُسجَّل المصروف وتُغلق الدفعة القادمة «${esc(up.text)}». عدّل المبلغ أو التاريخ أو اختر الصنف إذا لزم.</p>` : ''}
   <form class="card form" id="f" novalidate>
     <label for="text">الوصف</label><input id="text" name="text" value="${esc(st.text)}" maxlength="120" placeholder="مثلاً: طقطق كرتون">
     <label for="item">الصنف</label>
@@ -574,8 +580,9 @@ export function formPurchase(main, rec) {
     const text = `${item ? 'شراء' : 'مصروف'}: ${data.text || itemAr(item)}${item ? ' ×' + qty : ''} — ${fmtSAR(amount)} (${payerAr(data.payer)})`;
     let res;
     if (rec) res = editRec('purchases', rec.id, data, 'تعديل: ' + text, { delMoves: linkedMoves(rec.id), addMoves: moves });
-    else res = addRec('purchases', { ...data, __id: pid, src: 'manual' }, text, moves.map((m) => ['moves', m]));
-    done(res, rec ? 'تم حفظ التعديل' : 'تم الحفظ', rec ? '#rec/purchases/' + rec.id : '#history?f=purchases', rec ? null : '#edit/purchases/' + res.id);
+    else res = addRec('purchases', { ...data, __id: pid, src: 'manual' }, text, moves.map((m) => ['moves', m]),
+      up ? [['upcoming', up.id, { status: 'paid', pid, paidOn: data.date }]] : []);
+    done(res, rec ? 'تم حفظ التعديل' : up ? 'تم الدفع وسُجّل المصروف' : 'تم الحفظ', rec ? '#rec/purchases/' + rec.id : up ? '#upcoming' : '#history?f=purchases', rec ? null : '#edit/purchases/' + res.id);
   });
 }
 
@@ -606,5 +613,49 @@ export function formBank(main, rec) {
     const text = `بنك: ${dir === 'out' ? 'سحب' : 'إيداع'} ${fmtSAR(amount)}${data.partner ? ' (' + payerAr(data.partner) + ')' : ''} ${data.text}`;
     const res = rec ? editRec('bank', rec.id, data, 'تعديل: ' + text) : addRec('bank', { ...data, src: 'manual' }, text);
     done(res, 'تم الحفظ', '#history?f=bank', rec ? null : '#edit/bank/' + res.id);
+  });
+}
+
+// ---------------------------------------------------------------- upcoming payments (partners)
+// A payment still to make. «تم الدفع» opens the expense form filled from it; saving it closes the payment.
+export function formUpcoming(main, rec) {
+  const money = S.money || {};
+  const st = rec ? { ...rec } : { text: '', amount: '', date: '', type: '', payer: '', remarks: '' };
+  const paid = rec && rec.status === 'paid';
+  main.innerHTML = `${head(rec ? 'تعديل دفعة قادمة' : 'دفعة قادمة', '#upcoming')}
+  <form class="card form" id="f" novalidate>
+    <label for="text">الوصف</label><input id="text" name="text" value="${esc(st.text || '')}" maxlength="120" placeholder="مثلاً: طباعة العلب">
+    <div class="grid2">
+      <div><label for="amount">المبلغ</label><input id="amount" name="amount" type="text" inputmode="decimal" dir="ltr" value="${esc(st.amount || '')}" placeholder="ر.س"></div>
+      <div><label for="due">موعد الدفع <small>(اختياري)</small></label><input id="due" name="due" type="date" value="${esc(st.date || '')}"></div>
+    </div>
+    <div class="grid2">
+      <div><label for="payer">الدفع من <small>(اختياري)</small></label><select id="payer" name="payer">${opt('', 'لم يُحدد', st.payer || '')}${payersOf(money).map((p) => opt(p, payerAr(p), st.payer || '')).join('')}</select></div>
+      <div><label for="type">النوع</label><select id="type" name="type">${opt('', 'اختيار', st.type || '')}${typesOf(money).map((t) => opt(t, typeAr(t), st.type || '')).join('')}</select></div>
+    </div>
+    <label for="remarks">ملاحظة</label><input id="remarks" name="remarks" value="${esc(st.remarks || '')}" maxlength="200">
+    ${paid ? `<p class="note">مدفوعة${st.paidOn ? ' في ' + esc(st.paidOn) : ''}.${st.pid ? ` <a href="#rec/purchases/${esc(st.pid)}">فتح المصروف</a>` : ''}</p>` : ''}
+    <p class="err" role="alert" hidden></p>
+    <button class="btn" type="submit">${rec ? 'حفظ التعديل' : 'حفظ'}</button>
+    ${rec ? '<button class="btn ghost danger" id="del" type="button">حذف</button>' : ''}
+  </form>`;
+  const f = $('#f', main);
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const amount = f.amount.value.trim() ? num(f.amount.value) : 0;
+    if (!f.text.value.trim()) return showErr(f, 'الوصف مطلوب.');
+    if (!Number.isFinite(amount) || amount < 0) return showErr(f, 'المبلغ غير صحيح.');
+    if (f.due.value && !isDate(f.due.value)) return showErr(f, 'التاريخ غير صحيح.');
+    const data = { text: f.text.value.trim(), amount, date: f.due.value || null, payer: f.payer.value, type: f.type.value, remarks: f.remarks.value.trim() };
+    const text = `دفعة قادمة: ${data.text}${amount ? ' — ' + fmtSAR(amount) : ''}`;
+    const res = rec ? editRec('upcoming', rec.id, data, 'تعديل: ' + text) : addRec('upcoming', { ...data, status: '', src: 'manual' }, text);
+    done(res, 'تم الحفظ', '#upcoming');
+  });
+  $('#del', main)?.addEventListener('click', (e) => {
+    const b = e.currentTarget;
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'تأكيد الحذف'; b.classList.add('armed'); return; }
+    delRec('upcoming', rec.id, 'حذف: دفعة قادمة: ' + (rec.text || ''));
+    toast('تم الحذف', 'ok');
+    go('#upcoming');
   });
 }
