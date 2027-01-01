@@ -88,6 +88,9 @@ export function viewHistory(main, params) {
   <ul class="list hist">${items || '<li class="empty">لا يوجد شيء بعد</li>'}</ul>
   ${total > shown ? `<button class="btn ghost" id="more">عرض المزيد (${fmtN(total - shown)})</button>` : ''}`;
   $('#more', main)?.addEventListener('click', () => { shown += 200; viewHistory(main, params); });
+  // the chosen filter in view (the row scrolls sideways on a phone); the page itself doesn't move
+  const row = $('.filters', main), on = row?.querySelector('.on');
+  if (on) { const a = on.getBoundingClientRect(), b = row.getBoundingClientRect(); if (a.left < b.left || a.right > b.right) row.scrollLeft += (a.left + a.width / 2) - (b.left + b.width / 2); }
   $('.hist', main)?.addEventListener('click', (e) => {
     if (e.target.closest('a.hrow')) back = { hash: location.hash || '#history', y: window.scrollY };
   });
@@ -149,6 +152,7 @@ export function viewRecord(main, col, id) {
   }
   if (col === 'purchases') {
     add('الوصف', r.text); add('الصنف', r.item ? itemAr(r.item) : 'مصروف بدون صنف'); if (r.item) add('الكمية', fmtN(r.qty));
+    if (r.item === M.PRINT) add('للعلبة', M.printBoxOf(r) ? itemAr(M.printBoxOf(r)) : 'غير محددة');
     add('المبلغ', fmtSAR(r.amount || 0)); add('الدفع من', payerAr(r.payer)); add('النوع', typeAr(r.type)); add('ملاحظة', r.remarks); if (r.sn) add('رقم في الإكسل', r.sn);
     const linked = S.moves.filter((m) => m.pid === r.id && !m.del);
     if (linked.length) add('أثره على المخزون', linked.flatMap((m) => M.moveLines(m).map((l) => `${m.kind === 'scarf' ? l.item : itemAr(l.item)} ${fmtN(l.qty)}: ${placeAr(m.from)} ← ${placeAr(m.to)}`)).join('<br>'));

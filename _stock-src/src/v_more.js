@@ -26,6 +26,7 @@ export function viewMore(main) {
     <a href="#new/settle">تسوية بين الشركاء</a>
     <a href="#upcoming">مدفوعات قادمة${(() => { const n = (S.upcoming || []).filter((u) => !u.del && u.status !== 'paid').length; return n ? ' · ' + n : ''; })()}</a>
     <a href="#more/log">سجل التغييرات</a>
+    <a href="#more/bom">قائمة المواد (BOM) وتكلفة كل طلب</a>
     <a href="#more/settings">الإعدادات: الألوان والقنوات والأسعار</a>
     <a href="#more/users">المستخدمون والصلاحيات</a>` : ''}
     <a href="https://cloudywool.net/" target="_blank" rel="noopener">موقع Cloudy Wool</a>
@@ -164,7 +165,6 @@ export function viewUsers(main) {
 
 export function viewSettings(main) {
   const cfg = JSON.parse(JSON.stringify(S.cfg || {})), money = JSON.parse(JSON.stringify(S.money || {}));
-  const snaps = cfg.sewing?.['Full sewing']?.uses?.['Snaps (size 12)'] ?? cfg.sewing?.['Snap sewing']?.uses?.['Snaps (size 12)'] ?? money.bomQty?.['Snaps (size 12)'] ?? 5;
   const channels = cfg.channels || ['سلة', 'أوفلاين'];
   main.innerHTML = `<div class="formhead"><a class="back" href="#more" aria-label="رجوع">→</a><h1>الإعدادات</h1></div>
   <section class="card"><h2>ألوان الشالات</h2>
@@ -186,7 +186,7 @@ export function viewSettings(main) {
     <h2>الحدود والأسعار</h2>
     <label for="lowScarf">تنبيه «قليل» للشال عند</label><input id="lowScarf" name="lowScarf" inputmode="numeric" dir="ltr" value="${esc(cfg.scarfLow ?? 1)}">
     ${(cfg.items || []).filter((i) => i.group !== 'cost').map((i) => `<label for="low-${esc(i.key)}">تنبيه «قليل»: ${esc(itemAr(i.key))}</label><input id="low-${esc(i.key)}" data-low="${esc(i.key)}" inputmode="numeric" dir="ltr" value="${esc(i.low ?? 0)}">`).join('')}
-    <label for="snaps">طقطق لكل شال</label><input id="snaps" name="snaps" inputmode="numeric" dir="ltr" value="${esc(snaps)}">
+    <p class="muted small">الطقطق والجلد وNFC لكل شال، وتغليف الطلب: في <a href="#more/bom">قائمة المواد (BOM)</a>.</p>
     <label for="be">سعر البيع لحساب نقطة التعادل</label><input id="be" name="be" inputmode="decimal" dir="ltr" value="${esc(money.breakEven ?? 199)}">
     <label for="fee">رسوم البطاقة (%)</label><input id="fee" name="fee" inputmode="decimal" dir="ltr" value="${esc(((money.cardFee ?? 0.03) * 100).toFixed(2).replace(/\.00$/, ''))}">
     ${(money.partners || []).map((p, i) => `<label for="sh${i}">حصة ${esc(payerAr(p.key))} (%)</label><input id="sh${i}" data-share="${i}" inputmode="decimal" dir="ltr" value="${esc(M.round2((p.share || 0) * 100))}">`).join('')}
@@ -222,15 +222,14 @@ export function viewSettings(main) {
     e.preventDefault();
     const f = e.target, err = $('.err', f);
     const bad = (m) => { err.textContent = m; err.hidden = false; };
-    const lowScarf = num(f.lowScarf.value), sn = num(f.snaps.value), be = num(f.be.value), fee = num(f.fee.value);
-    if (![lowScarf, sn, be, fee].every(Number.isFinite)) return bad('أرقام غير صحيحة.');
+    const lowScarf = num(f.lowScarf.value), be = num(f.be.value), fee = num(f.fee.value);
+    if (![lowScarf, be, fee].every(Number.isFinite)) return bad('أرقام غير صحيحة.');
     if (fee < 0 || fee > 20) return bad('رسوم البطاقة بين 0 و20%.');
     const c2 = JSON.parse(JSON.stringify(S.cfg));
     c2.scarfLow = lowScarf;
     for (const inp of f.querySelectorAll('[data-low]')) { const it = c2.items.find((i) => i.key === inp.dataset.low); if (it) it.low = num(inp.value) || 0; }
-    for (const k of ['Full sewing', 'Snap sewing']) if (c2.sewing?.[k]?.uses?.['Snaps (size 12)'] !== undefined) c2.sewing[k].uses['Snaps (size 12)'] = sn;
     const m2 = JSON.parse(JSON.stringify(S.money || {}));
-    m2.breakEven = be; m2.cardFee = fee / 100; m2.bomQty = { ...(m2.bomQty || {}), 'Snaps (size 12)': sn };
+    m2.breakEven = be; m2.cardFee = fee / 100;
     const shares = [...f.querySelectorAll('[data-share]')].map((i) => num(i.value) / 100);
     if (shares.length) {
       if (shares.some((x) => !Number.isFinite(x)) || Math.abs(shares.reduce((a, x) => a + x, 0) - 1) > 0.001) return bad('مجموع الحصص يجب أن يساوي 100%.');
@@ -239,8 +238,8 @@ export function viewSettings(main) {
     busy(f.querySelector('button[type=submit]'), async () => {
       try {
         await Promise.all([
-          saveConfig('main', { scarfLow: c2.scarfLow, items: c2.items, sewing: c2.sewing }, 'تعديل الإعدادات').done,
-          saveConfig('money', { breakEven: m2.breakEven, cardFee: m2.cardFee, bomQty: m2.bomQty, partners: m2.partners }, 'تعديل الأسعار والحصص').done,
+          saveConfig('main', { scarfLow: c2.scarfLow, items: c2.items }, 'تعديل الإعدادات').done,
+          saveConfig('money', { breakEven: m2.breakEven, cardFee: m2.cardFee, partners: m2.partners }, 'تعديل الأسعار والحصص').done,
         ]);
         toast('تم الحفظ', 'ok');
       } catch (err2) { bad(errText(err2)); }

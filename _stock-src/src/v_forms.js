@@ -527,6 +527,7 @@ export function formPurchase(main, rec, params) {
     <label for="text">الوصف</label><input id="text" name="text" value="${esc(st.text)}" maxlength="120" placeholder="مثلاً: طقطق كرتون">
     <label for="item">الصنف</label>
     ${itemSelect(groups, st.item)}
+    <div id="boxbox" hidden><label for="box">للعلبة</label><select id="box" name="box">${opt('', 'اختيار', st.box || M.printBoxOf(st) || '')}${M.BOX_ITEMS.map((k) => opt(k, itemAr(k), st.box || M.printBoxOf(st) || '')).join('')}</select></div>
     <div class="grid2">
       <div><label for="qty">الكمية</label><input id="qty" name="qty" type="text" inputmode="decimal" dir="ltr" value="${esc(st.qty ?? '')}"></div>
       <div><label for="amount">المبلغ</label><input id="amount" name="amount" type="text" inputmode="decimal" dir="ltr" value="${esc(st.amount ?? '')}" placeholder="ر.س"></div>
@@ -549,7 +550,8 @@ export function formPurchase(main, rec, params) {
     const item = f.item.value, it = (cfg.items || []).find((i) => i.key === item);
     const stocky = item === 'Scarf' || (it && (it.group === 'supply' || it.group === 'pack'));
     $('#placebox', f).hidden = !stocky;
-    $('#qhint', f).textContent = item === 'Scarf' ? 'تُضاف للمخزون «كل الألوان». مرتجع للمورد = كمية بالسالب.' : cfg.sewing?.[item] ? 'الكمية = عدد الشالات المخيطة.' : !item ? 'مصروف لا يدخل المخزون.' : stocky ? 'تُضاف للمخزون. مرتجع = كمية بالسالب.' : 'تكلفة فقط، لا يدخل المخزون.';
+    $('#boxbox', f).hidden = item !== M.PRINT;
+    $('#qhint', f).textContent = item === 'Scarf' ? 'تُضاف للمخزون «كل الألوان». مرتجع للمورد = كمية بالسالب.' : cfg.sewing?.[item] ? 'الكمية = عدد الشالات المخيطة.' : item === M.PRINT ? 'الكمية = عدد العلب المطبوعة. تُضاف لتكلفة العلبة المختارة.' : !item ? 'مصروف لا يدخل المخزون.' : stocky ? 'تُضاف للمخزون. مرتجع = كمية بالسالب.' : 'تكلفة فقط، لا يدخل المخزون.';
     const sew = $('#sewbox', f);
     const q = num(f.qty.value);
     if (cfg.sewing?.[item] && q > 0) {
@@ -577,7 +579,10 @@ export function formPurchase(main, rec, params) {
     if (item && (!Number.isFinite(qty) || qty === 0)) return bad('الكمية مطلوبة لهذا الصنف.');
     if (item && (item === 'Scarf' || (cfg.items || []).find((i) => i.key === item && i.group !== 'cost')) && !Number.isInteger(qty)) return bad('الكمية رقم صحيح.');
     if (!dateOk(f.date.value)) return bad('التاريخ غير صحيح (لا يتجاوز بعد غد).');
+    if (item === M.PRINT && !M.BOX_ITEMS.includes(f.box.value)) return bad('اختر العلبة التي طُبعت.');
     const data = { date: f.date.value, text: f.text.value.trim(), remarks: f.remarks.value.trim(), item, qty: item ? qty : (qty || 0), amount, payer: f.payer.value, type: f.type.value, place: f.place.value };
+    if (item === M.PRINT) data.box = f.box.value; // the printing is part of that box's cost
+    else if (rec?.box) data.box = '';
     const pid = rec ? rec.id : newId('purchases');
     const moves = purchaseMoves(cfg, data, pid, stock).map((m) => ({ ...m, __id: newId('moves') }));
     data.moveIds = moves.map((m) => m.__id);

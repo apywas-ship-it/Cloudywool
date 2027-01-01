@@ -27,6 +27,7 @@ export function viewItem(main, kind, key) {
   let costLine = '';
   if (V) {
     if (kind === 'scarf') costLine = `متوسط تكلفة الشال: جاهز <b>${fmtSAR(V.unit('fin'))}</b> · خام <b>${fmtSAR(V.unit('raw'))}</b>`;
+    else if (box && L?.printLinked) costLine = `متوسط التكلفة مع الطباعة: <b>${fmtSAR(V.unit(key))}</b> للحبة · القيمة <b>${fmtSAR(Math.round(V.itemValue(key)))}</b>`;
     else if (box && L) costLine = `للحبة: العلبة ${fmtSAR(V.unit(key))} + الطباعة ${fmtSAR(V.unit(M.PRINT))} = <b>${fmtSAR(V.unit(key) + V.unit(M.PRINT))}</b>`;
     else costLine = `متوسط التكلفة: <b>${fmtSAR(V.unit(key))}</b> للحبة · القيمة <b>${fmtSAR(Math.round(V.itemValue(key)))}</b>`;
   }
@@ -91,9 +92,11 @@ function moves(kind, key, L, partner) {
 function purchaseRows(list) {
   return list.map((p) => `<tr><th>${fmtDate(p.date, true)} · ${esc(p.text || itemAr(p.item))}<small>${esc(payerAr(p.payer))}</small></th><td>${fmtN(p.qty)}</td><td>${money(p.amount || 0)}</td><td>${p.qty ? money((p.amount || 0) / p.qty) : '—'}</td></tr>`).join('');
 }
-function costBlock(key, title, V, L) {
+// list: which purchases build it (shown up to the opening); pool: the opening, what came after, and now;
+// parts: what the opening unit is made of (a printed box: the box and its printing)
+function costBlock(key, title, V, L, { list = (p) => p.item === key, pool = true, showPre = true, parts = null } = {}) {
   const ms = S.money?.mapStart;
-  const all = (S.purchases || []).filter((p) => !p.del && p.item === key).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.t || a.atMs) - (b.t || b.atMs)));
+  const all = (S.purchases || []).filter((p) => !p.del && list(p)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.t || a.atMs) - (b.t || b.atMs)));
   const pre = L ? all.filter((p) => !M.afterStart(ms, p)) : all;
   const q = pre.reduce((a, p) => a + (Number(p.qty) || 0), 0), amt = pre.reduce((a, p) => a + (Number(p.amount) || 0), 0);
   const hist = L?.hist[key] || [];
@@ -102,16 +105,23 @@ function costBlock(key, title, V, L) {
   const pOf = (h) => { if (h.col === 'purchases') return S.purchases.find((p) => p.id === h.id); const m = S.moves.find((x) => x.id === h.id); return m?.pid ? S.purchases.find((p) => p.id === m.pid) : null; };
   return `<section class="card rep">
     <h2>${esc(title)}</h2>
-    ${pre.length ? `<h3>${L ? 'المشتريات حتى الافتتاح (31 ديسمبر)' : 'المشتريات'}</h3>
+    ${!showPre ? '' : pre.length ? `<h3>${L ? 'المشتريات حتى الافتتاح (31 ديسمبر)' : 'المشتريات'}</h3>
     <table class="tbl wide cost"><tr class="th"><th></th><th>الكمية</th><th>المبلغ</th><th>للحبة</th></tr>${purchaseRows(pre)}
       <tr class="strong"><th>المجموع</th><td>${fmtN(q)}</td><td>${money(amt)}</td><td>${q ? money(amt / q) : '—'}</td></tr></table>` : '<p class="muted">لا توجد مشتريات قبل الافتتاح.</p>'}
-    ${open ? `<p class="eq">الافتتاح: ${fmtN(open.q)} في المخزون × ${money(open.u || 0)} = ${money(open.v)}</p>` : ''}
-    ${later.length ? `<h3>بعد الافتتاح</h3><table class="tbl wide cost"><tr class="th"><th></th><th>الكمية</th><th>المبلغ</th><th>المتوسط بعدها</th></tr>
-      ${later.map((h) => { const p = pOf(h); return `<tr><th>${fmtDate(h.date, true)} · ${esc(p?.text || 'شراء')}<small>${p ? esc(payerAr(p.payer)) : ''}</small></th><td>${signed(h.dq)}</td><td>${money(h.dv)}</td><td>${h.u === null ? '—' : money(h.u)}</td></tr>`; }).join('')}</table>` : ''}
-    ${L ? `<p class="eq strong">الآن: ${fmtN(L.pools[key]?.q || 0)} × ${money(V.unit(key))} = ${money(L.pools[key]?.v || 0)}</p>` : ''}
+    ${pool && open ? `<p class="eq">الافتتاح: ${fmtN(open.q)} في المخزون × ${money(open.u || 0)} = ${money(open.v)}${parts ? `<br><small>للحبة: العلبة ${money(parts.box)} + الطباعة ${money(parts.print)}</small>` : ''}</p>` : ''}
+    ${pool && later.length ? `<h3>بعد الافتتاح</h3><table class="tbl wide cost"><tr class="th"><th></th><th>الكمية</th><th>المبلغ</th><th>المتوسط بعدها</th></tr>
+      ${later.map((h) => { const p = pOf(h); return `<tr><th>${fmtDate(h.date, true)} · ${esc(p?.text || 'شراء')}<small>${p ? esc((p.item === M.PRINT ? 'طباعة · ' : '') + payerAr(p.payer)) : ''}</small></th><td>${signed(h.dq)}</td><td>${money(h.dv)}</td><td>${h.u === null ? '—' : money(h.u)}</td></tr>`; }).join('')}</table>` : ''}
+    ${pool && L ? `<p class="eq strong">الآن: ${fmtN(L.pools[key]?.q || 0)} × ${money(V.unit(key))} = ${money(L.pools[key]?.v || 0)}</p>` : ''}
   </section>`;
 }
 function itemCost(key, V, L, box) {
+  if (box && L?.printLinked) {
+    // a box and its own printing: one cost
+    return `${costBlock(key, 'العلبة', V, L, { pool: false })}
+    ${costBlock(key, 'الطباعة', V, L, { list: (p) => p.item === M.PRINT && M.printBoxOf(p) === key, pool: false })}
+    ${costBlock(key, 'العلبة مطبوعة', V, L, { showPre: false, parts: S.money?.mapStart?.boxParts?.[key] })}
+    <p class="muted small">طباعة العلبة جزء من تكلفتها: كل طباعة تُسجَّل على علبتها (شال واحد أو شالين). المتوسط المتحرك: كل شراء أو طباعة يغيّر المتوسط، وما يخرج من المخزون يخرج بالمتوسط يومها ولا يغيّره.</p>`;
+  }
   return `${costBlock(key, box ? 'العلبة' : 'كيف تكوّن المتوسط', V, L)}
   ${box ? costBlock(M.PRINT, 'طباعة العلب (لكل علبة)', V, L) : ''}
   <p class="muted small">المتوسط المتحرك: كل شراء يغيّر المتوسط، وما يخرج من المخزون (بيع، استخدام، تالف) يخرج بالمتوسط يومها ولا يغيّره.</p>`;

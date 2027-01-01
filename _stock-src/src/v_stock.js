@@ -2,7 +2,7 @@
 import { S, isPartner } from './data.js';
 import * as M from './model.js';
 import { esc, fmtN, fmtDate, fmtSAR, bdi } from './ui.js';
-import { ALL_COLOURS, MAIN, TO_FIX, WASTE, FACTORY, itemAr, placeAr, swatch, sortColours, baseOf, placesOf } from './const.js';
+import { ALL_COLOURS, MAIN, WASTE, FACTORY, itemAr, placeAr, swatch, sortColours, baseOf, placesOf } from './const.js';
 
 let tab = 'scarf';
 let showEmpty = false;
@@ -94,8 +94,8 @@ function items(cfg, stock, kind, cm) {
     const lowFlag = !bad && total <= (Number(it.low) || 0);
     let unit = cm ? cm.unit(it.key) || 0 : 0;
     let worth = cm ? (cm.mode === 'map' ? cm.itemValue(it.key) : total * unit) : 0;
-    if (cm?.mode === 'map' && M.BOX_ITEMS.includes(it.key)) {
-      // a printed box: the box and its printing (the printing's value shared over the boxes held)
+    if (cm?.mode === 'map' && M.BOX_ITEMS.includes(it.key) && !cm.L.printLinked) {
+      // a printed box, before printing was part of each box's cost: the printing's value shared over the boxes held
       const boxes = M.BOX_ITEMS.reduce((a, k) => a + Math.max(0, cm.L.pools[k]?.q || 0), 0);
       unit += cm.unit(M.PRINT) || 0;
       worth += boxes > 0 ? (cm.L.pools[M.PRINT]?.v || 0) * Math.max(0, total) / boxes : 0;
@@ -115,12 +115,9 @@ function items(cfg, stock, kind, cm) {
   <p class="muted small">اضغط على أي صنف لترى ${isPartner() ? 'كيف تكوّنت تكلفته و' : ''}حركاته.</p>`;
 }
 
-// Places always shown as columns for each tab (unless retired); any other place shows when it holds stock.
-const FIXED = {
-  scarf: [MAIN, FACTORY, 'قطب الدين الخياط', 'سليم الخياط', 'التصوير', TO_FIX],
-  supply: [MAIN, FACTORY, 'قطب الدين الخياط', 'سليم الخياط'],
-  pack: [MAIN, 'المطبعة'],
-};
+// The store (and for scarves and supplies the factory) are always columns; any other place shows only while it
+// holds something, so the table stays narrow on a phone (an empty «التصوير» or «يحتاج إصلاح» says nothing).
+const FIXED = { scarf: [MAIN, FACTORY], supply: [MAIN, FACTORY], pack: [MAIN] };
 function columnsFor(stock, kind) {
   const retired = new Set(placesOf(S.cfg).filter((p) => p.retired).map((p) => p.name));
   return stock.places.filter((p) => ((FIXED[kind] || [MAIN]).includes(p) && !retired.has(p)) || Object.values(stock.on[kind][p] || {}).some((n) => n));

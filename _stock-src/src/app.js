@@ -8,6 +8,7 @@ import { viewStock } from './v_stock.js';
 import { viewHistory, viewRecord, canEdit, keepHistoryPlace } from './v_history.js';
 import { viewReports } from './v_reports.js';
 import { viewMore, viewLog, viewUsers, viewSettings, viewUpcoming } from './v_more.js';
+import { viewBom, bomReset } from './v_bom.js';
 import { formSale, formMove, formCount, formPurchase, formBank, formUpcoming, formSettle } from './v_forms.js';
 import { viewItem } from './v_item.js';
 
@@ -151,6 +152,7 @@ function route() {
       fn(main, rec, params);
       return;
     }
+    if (a === 'more' && b === 'bom') bomReset(); // a fresh visit: the saved numbers
     renderPassive(main, a, b, c, params);
   } catch (e) {
     console.error(e);
@@ -167,6 +169,7 @@ function renderPassive(main, a, b, c, params) {
   if (a === 'more' && b === 'log' && isPartner()) return viewLog(main);
   if (a === 'more' && b === 'users' && isPartner()) return viewUsers(main);
   if (a === 'more' && b === 'settings' && isPartner()) return viewSettings(main);
+  if (a === 'more' && b === 'bom' && isPartner()) return viewBom(main);
   if (a === 'more') return viewMore(main);
   return viewStock(main);
 }
@@ -228,7 +231,7 @@ function onData(what) {
   if (a === 'new' || a === 'edit') return;
   const y = window.scrollY;
   // settings forms: don't redraw under the cursor
-  if (a === 'more' && (b === 'settings' || b === 'users') && main.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  if (((a === 'more' && ['settings', 'users', 'bom'].includes(b)) || (a === 'reports' && params.get('t') === 'proj')) && main.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
   if (a === 'more' && b === 'log') return; // read once when opened
   try { renderPassive(main, a, b, c, params); } catch (e) { console.error(e); }
   window.scrollTo(0, y);

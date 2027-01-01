@@ -55,7 +55,7 @@ export function salePack(cfg, { box, tissue, qty }) {
   const pack = {};
   const q = Math.max(0, Number(qty) || 0);
   if (box) pack[box] = (pack[box] || 0) + 1;
-  if (tissue) pack[tissue] = (pack[tissue] || 0) + 1;
+  if (tissue) pack[tissue] = (pack[tissue] || 0) + Number(cfg?.packRules?.tissuePerBox ?? 1);
   const rules = cfg?.packRules || {};
   if (box) for (const [k, n] of Object.entries(rules.perBoxOrder || {})) pack[k] = (pack[k] || 0) + n;
   for (const [k, n] of Object.entries(rules.perScarf || {})) if (q) pack[k] = (pack[k] || 0) + n * q;
@@ -401,12 +401,21 @@ export function monthRange(ym) {
 //    That cost is locked (money.locks[record id] = { u: { pool: unit }, f: card fee rate }), so nothing recorded
 //    later changes it. Records before the opening point are locked at the cost the app showed when they were made.
 // Tips and porters go on every scarf in stock (raw and finished, by count); repairs and other manufacturing costs
-// on the finished ones.
+// on the finished ones. Once mapStart.printLinked is set, box printing is part of its own box's cost (printBoxOf);
+// before that it was one pool shared by every box.
 // money.mapStart = { date, t, raw: raw scarves, print: printed boxes, u: { pool: unit cost at the opening } }:
 // the opening stock is what the app held at that moment (date, then time), valued at those units.
 export const PRINT = 'Box printing (per box)';
 export const BOX_ITEMS = ['One-scarf box', 'Two-scarf box'];
 export const PRODUCTION = ['Full sewing'];
+// Which box a printing purchase was for: the box saved on it, else the box code in its description (D19 is the
+// one-scarf box, T222 the two-scarf box). Null when it can't tell (or names both).
+export function printBoxOf(p) {
+  if (BOX_ITEMS.includes(p?.box)) return p.box;
+  const t = `${p?.text || ''} ${p?.remarks || ''}`;
+  const pick = (one, two) => (one && !two ? BOX_ITEMS[0] : two && !one ? BOX_ITEMS[1] : null);
+  return pick(/D19/i.test(t), /T222/i.test(t)) || pick(/صغير|شال واحد/.test(t), /كبير|شالين/.test(t));
+}
 const OUT_CAT = { [GIFTS]: 'gift', [WASTE]: 'waste', [USED]: 'used', [SUPPLIER]: 'waste' };
 const tOf = (r) => Number(r.t || r.atMs || 0);
 const PRI = { purchases: 0, moves: 1, sales: 2, counts: 3 };
@@ -459,8 +468,9 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
   };
 
   // pools: value v; quantity = stock held (finished = all scarves - raw), raw and printing counted here
+  const linkedPrint = !!ms.printLinked;
   const pool = {};
-  const P = (k) => (pool[k] ||= { v: 0, last: Math.max(0, Number(ms.u[k]) || 0) });
+  const P = (k) => (pool[k] ||= { v: 0, last: k === PRINT && linkedPrint ? 0 : Math.max(0, Number(ms.u[k]) || 0) });
   let rawQ = 0, printQ = 0, opened = false;
   const qOf = (k) => (k === 'raw' ? rawQ : k === 'fin' ? (tot[SC] || 0) - rawQ : k === PRINT ? printQ : tot[k] || 0);
   const unitOf = (k) => {
@@ -478,7 +488,7 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
     P('raw').v = rawQ * openU('raw');
     P('fin').v = (all - rawQ) * openU('fin');
     for (const [k, n] of Object.entries(tot)) if (k !== SC) P(k).v = n * openU(k);
-    printQ = Number(ms.print) || 0;
+    printQ = linkedPrint ? 0 : Number(ms.print) || 0;
     P(PRINT).v = printQ * openU(PRINT);
   }
 
@@ -513,7 +523,16 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
     const amt = Number(p.amount) || 0, q = Number(p.qty) || 0;
     if (!p.item) { if (p.type === 'Manufacturing') P('fin').v += amt; return 'over'; }
     if (stockItem(p.item)) { if (!(linked[p.id] || []).length) P(p.item === 'Scarf' ? 'raw' : p.item).v += amt; return 'buy'; }
-    if (p.item === PRINT) { printQ += q; P(PRINT).v += amt; return 'buy'; }
+    if (p.item === PRINT) {
+      if (linkedPrint) {
+        // printing is part of its box's cost; printing that names no box is shared over the boxes held, by count
+        const box = printBoxOf(p), held = BOX_ITEMS.filter((k) => (tot[k] || 0) > 0);
+        const all = held.reduce((a, k) => a + tot[k], 0);
+        if (box) { P(box).v += amt; return 'buy'; }
+        if (all > 0) { for (const k of held) P(k).v += amt * tot[k] / all; return 'buy'; }
+      }
+      printQ += q; P(PRINT).v += amt; return 'buy';
+    }
     if (SPREAD_ITEMS.includes(p.item)) {
       // tips and porters: on every scarf in stock, raw and finished alike, by count
       const all = Math.max(0, tot[SC] || 0), rq = Math.max(0, Math.min(rawQ, all));
@@ -559,7 +578,7 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
       for (const l of lines) {
         const k = pk(l.item, place);
         ls.push({ k, q: dir * l.qty, u: unitFor(e, k) });
-        if (kind !== 'scarf' && BOX_ITEMS.includes(l.item)) ls.push({ k: PRINT, q: dir * l.qty, u: unitFor(e, PRINT) });
+        if (!linkedPrint && kind !== 'scarf' && BOX_ITEMS.includes(l.item)) ls.push({ k: PRINT, q: dir * l.qty, u: unitFor(e, PRINT) });
       }
       if (e.post) ls.forEach(take);
       note(e, cat, ls);
@@ -584,7 +603,7 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
       const n = Number(n0) || 0;
       if (!n) continue;
       ls.push({ k: item, q: n, u: unitFor(e, item) });
-      if (BOX_ITEMS.includes(item)) ls.push({ k: PRINT, q: n, u: unitFor(e, PRINT) });
+      if (!linkedPrint && BOX_ITEMS.includes(item)) ls.push({ k: PRINT, q: n, u: unitFor(e, PRINT) });
     }
     if (e.post) ls.forEach(take);
     for (const l of s.lines || []) phys('scarf', place, l.colour, -(Number(l.qty) || 0));
@@ -610,7 +629,7 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
           const diff = (now[k] || 0) - (was[k] || 0);
           if (Math.abs(diff) < 1e-9) continue;
           ls.push({ k, q: -diff, u: unitFor(e, k) });
-          if (BOX_ITEMS.includes(k)) ls.push({ k: PRINT, q: -diff, u: unitFor(e, PRINT) });
+          if (!linkedPrint && BOX_ITEMS.includes(k)) ls.push({ k: PRINT, q: -diff, u: unitFor(e, PRINT) });
         }
       }
       ls.forEach(take);
@@ -647,8 +666,8 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
   return {
     start: ms, upto, pools, parts, value: parts.scarf + parts.supply + parts.pack,
     scarves: tot[SC] || 0, finished: pools.fin.q, raw: pools.raw.q,
-    unit: (k) => (pools[k] ? pools[k].u : Math.max(0, Number(ms.u[k]) || 0)),
-    costs, toLock, hist, stock: { on, places },
+    unit: (k) => (k === PRINT && linkedPrint ? 0 : pools[k] ? pools[k].u : Math.max(0, Number(ms.u[k]) || 0)),
+    costs, toLock, hist, stock: { on, places }, printLinked: linkedPrint,
   };
 }
 

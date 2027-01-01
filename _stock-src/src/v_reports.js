@@ -1,15 +1,19 @@
-// Reports for partners, in three tabs: profit (P&L, cash, break-even, best colours), stock (its cost, cost per
-// unit, where the scarves went) and partners (what each put in, the bank, settlements, payments to come).
-// One period for all: all time, a month, or dates picked. Balances are as they stood at the end of the period.
+// Reports for partners, in four tabs: profit (P&L, cash, break-even, best colours), stock (its cost, cost per
+// unit, where the scarves went), partners (what each put in, the bank, settlements, payments to come) and
+// projections (the months ahead from today's stock and costs, for the assumptions the partners set).
+// One period for the first three: all time, a month, or dates picked. Balances are as they stood at its end.
 import { S } from './data.js';
 import * as M from './model.js';
 import { $, esc, fmtN, fmtSAR, fmtMonth, fmtDate, bdi, today, isDate } from './ui.js';
 import { itemAr, payerAr, partyAr, typeAr, placeAr, OVERHEAD_ITEMS } from './const.js';
+import { saveConfig } from './data.js';
+import * as P from './proj.js';
+import { num, toast, errText, busy } from './ui.js';
 
 let period = 'all';
 let custom = null; // { from, to } (both days included)
 let tab = 'profit';
-const TABS = [['profit', 'الأرباح'], ['stock', 'المخزون'], ['partners', 'الشركاء']];
+const TABS = [['profit', 'الأرباح'], ['stock', 'المخزون'], ['partners', 'الشركاء'], ['proj', 'التوقعات']];
 const pct = (x) => (x === null || x === undefined ? '—' : bdi((x < 0 ? '\u2212' : '') + Math.abs(x * 100).toFixed(0) + '%'));
 const money = (n) => `<span class="${n < -0.004 ? 'neg' : ''}" dir="ltr">${fmtN(Math.abs(n) < 0.005 ? 0 : n, 2)}</span>`;
 const line = (label, n, cls = '') => `<tr class="${cls}"><th>${label}</th><td>${money(n)}</td></tr>`;
@@ -17,8 +21,9 @@ const dayAfter = (d) => new Date(Date.parse(d + 'T00:00:00Z') + 86400e3).toISOSt
 const dayBefore = (d) => new Date(Date.parse(d + 'T00:00:00Z') - 86400e3).toISOString().slice(0, 10);
 
 // The units shown in «تكلفة الوحدة»: scarves first, then supplies and packaging (each opens its card).
-const UNIT_ROWS = (cfg) => [['scarf', 'fin', 'شال جاهز (متوسط متحرك)'], ['scarf', 'raw', 'شال خام'],
-  ...(cfg.items || []).filter((i) => i.group === 'supply' || i.group === 'pack').map((i) => [i.group, i.key, itemAr(i.key)]), ['pack', M.PRINT, itemAr(M.PRINT)]];
+const UNIT_ROWS = (cfg, linked) => [['scarf', 'fin', 'شال جاهز (متوسط متحرك)'], ['scarf', 'raw', 'شال خام'],
+  ...(cfg.items || []).filter((i) => i.group === 'supply' || i.group === 'pack').map((i) => [i.group, i.key, itemAr(i.key) + (linked && M.BOX_ITEMS.includes(i.key) ? ' مع الطباعة' : '')]),
+  ...(linked ? [] : [['pack', M.PRINT, itemAr(M.PRINT)]])];
 
 export function viewReports(main, params) {
   const t = params?.get?.('t');
@@ -43,18 +48,19 @@ export function viewReports(main, params) {
     label = fmtMonth(period);
   }
   const ctx = { cfg, mon, data, range, asOf, label, now: !asOf, when: asOf ? `في ${fmtDate(asOf)}` : 'الآن', at: asOf ? (d) => M.upTo(d, asOf) : (d) => d || [] };
-  const body = tab === 'stock' ? stockTab(ctx) : tab === 'partners' ? partnersTab(ctx) : profitTab(ctx);
+  const body = tab === 'stock' ? stockTab(ctx) : tab === 'partners' ? partnersTab(ctx) : tab === 'proj' ? projTab(ctx) : profitTab(ctx);
 
   main.innerHTML = `
-  <label class="sr" for="period">الفترة</label>
-  <select id="period" class="period">${['all', ...months, 'custom'].map((m) => `<option value="${m}" ${m === period ? 'selected' : ''}>${m === 'all' ? 'من البداية' : m === 'custom' ? 'فترة محددة…' : fmtMonth(m)}</option>`).join('')}</select>
-  ${period === 'custom' ? `<form class="card form range" id="range" novalidate><div class="grid2">
+  ${tab === 'proj' ? '' : `<label class="sr" for="period">الفترة</label>
+  <select id="period" class="period">${['all', ...months, 'custom'].map((m) => `<option value="${m}" ${m === period ? 'selected' : ''}>${m === 'all' ? 'من البداية' : m === 'custom' ? 'فترة محددة…' : fmtMonth(m)}</option>`).join('')}</select>`}
+  ${tab !== 'proj' && period === 'custom' ? `<form class="card form range" id="range" novalidate><div class="grid2">
     <div><label for="from">من</label><input id="from" name="from" type="date" dir="ltr" value="${esc(custom.from)}" max="${esc(today())}"></div>
     <div><label for="to">إلى</label><input id="to" name="to" type="date" dir="ltr" value="${esc(custom.to)}" max="${esc(today())}"></div>
   </div></form>` : ''}
   <div class="seg rep-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${tab === k}" data-t="${k}">${l}</button>`).join('')}</div>
   ${body}`;
-  $('#period', main).addEventListener('change', (e) => { period = e.target.value; viewReports(main); });
+  $('#period', main)?.addEventListener('change', (e) => { period = e.target.value; viewReports(main); });
+  if (tab === 'proj') wireProj(main, ctx);
   $('#range', main)?.addEventListener('change', (e) => {
     const f = e.currentTarget, from = f.from.value, to = f.to.value;
     if (!isDate(from) || !isDate(to)) return;
@@ -146,7 +152,7 @@ function stockTab({ cfg, data, asOf, now, when, at }) {
   const counted = V?.mode === 'map' ? Object.values(V.L.costs).filter((c) => c.cat === 'count').reduce((a, c) => a + c.lines.filter((l) => l.k === 'raw' || l.k === 'fin').reduce((x, l) => x + l.q, 0), 0) : 0;
   trail.notPlaced -= counted;
   const byPlace = Object.entries(M.totals(stock.on.scarf).byPlace).filter(([, n]) => n);
-  const unitRows = !V ? [] : V.mode === 'map' ? UNIT_ROWS(cfg).map(([g, k, l]) => [g, k, l, V.unit(k)]).filter(([, , , u]) => u)
+  const unitRows = !V ? [] : V.mode === 'map' ? UNIT_ROWS(cfg, V.L.printLinked).map(([g, k, l]) => [g, k, l, V.unit(k)]).filter(([, , , u]) => u)
     : [...Object.entries(V.cm.u).filter(([k]) => !k.startsWith('__') && !OVERHEAD_ITEMS.includes(k)).map(([k, u]) => ['', k, itemAr(k), u]),
       ...(V.cm.overPerScarf ? [['', '', 'تصنيع إضافي لكل شال (إصلاح وإكراميات وغيرها)', V.cm.overPerScarf]] : [])];
   // each unit opens its item's card (the scarves: one card for all colours)
@@ -157,9 +163,9 @@ function stockTab({ cfg, data, asOf, now, when, at }) {
     ${V ? `<table class="tbl">
       <tr><th>الشالات في كل الأماكن</th><td>${fmtN(V.scarves)}</td></tr>
       ${byPlace.map(([p, n]) => `<tr class="sub"><th>${esc(placeAr(p))}</th><td>${fmtN(n)}</td></tr>`).join('')}
-      ${V.mode === 'map' ? line(`الشالات (${fmtN(Math.round(V.finished))} جاهزة × ${fmtN(V.unit('fin'), 2)}، ${fmtN(Math.round(V.raw))} خام × ${fmtN(V.unit('raw'), 2)})`, V.parts.scarf) : line(`الشالات (${fmtN(V.finished)} جاهزة بالتكلفة الكاملة، والباقي بسعر الشال)`, V.parts.scarf)}
+      ${V.mode === 'map' ? line(`شالات جاهزة <span class="u">${bdi(fmtN(Math.round(V.finished)) + ' × ' + fmtN(V.unit('fin'), 2))}</span>`, V.L.pools.fin.v) + line(`شالات خام <span class="u">${bdi(fmtN(Math.round(V.raw)) + ' × ' + fmtN(V.unit('raw'), 2))}</span>`, V.L.pools.raw.v) : line(`الشالات (${fmtN(V.finished)} جاهزة بالتكلفة الكاملة، والباقي بسعر الشال)`, V.parts.scarf)}
       ${line('المستلزمات', V.parts.supply)}
-      ${line(V.mode === 'map' ? 'التغليف (مع طباعة العلب)' : 'التغليف', V.parts.pack)}
+      ${line(V.mode === 'map' ? 'التغليف <span class="u">مع طباعة العلب</span>' : 'التغليف', V.parts.pack)}
       ${line('المخزون بالتكلفة', V.value, 'strong')}
     </table>
     ${V.mode === 'map' ? '' : '<p class="muted small">قبل بدء المتوسط المتحرك (31 ديسمبر 2026): بمتوسط المشتريات حتى ذلك اليوم.</p>'}` : `<p class="muted">لا توجد أرقام مخزون قبل الجرد الافتتاحي (${esc(fmtDate(firstCount))}).</p>`}
@@ -207,7 +213,7 @@ function partnersTab({ mon, range, now, when, at, label }) {
     <h2>ما وضعه كل شريك ${esc(when)}</h2>
     <table class="tbl wide partners">
       <tr class="th"><th></th><th>ما وضعه</th><th>النسبة</th><th>المتفق</th><th>التسوية</th></tr>
-      ${b.rows.map((r) => `<tr><th>${esc(payerAr(r.key))}<small>${esc(split(r))}</small></th><td>${money(r.put)}</td><td>${pct(r.pct)}</td><td>${pct(r.share)}</td><td>${money(r.settle)}</td></tr>`).join('')}
+      ${b.rows.map((r) => `<tr class="pname"><th>${esc(payerAr(r.key))}</th><td>${money(r.put)}</td><td>${pct(r.pct)}</td><td>${pct(r.share)}</td><td>${money(r.settle)}</td></tr><tr class="det"><td colspan="5">${esc(split(r))}</td></tr>`).join('')}
       <tr class="strong"><th>المجموع</th><td>${money(b.total)}</td><td></td><td></td><td></td></tr>
     </table>
     <p class="eq">المجموع ${bdi(fmtN(b.total, 2))} = صُرف ${bdi(fmtN(b.spent, 2))} + في البنك ${bdi(fmtN(b.bankBalance, 2))}${Math.abs(b.gap) > 0.005 ? ` ${b.gap > 0 ? '+' : '\u2212'} فرق ${bdi(fmtN(Math.abs(b.gap), 2))}` : ''}</p>
@@ -245,4 +251,142 @@ function partnersTab({ mon, range, now, when, at, label }) {
 
   ${upcoming.length ? `<section class="card rep"><h2>مدفوعات قادمة</h2><table class="tbl up">${upcoming.map((u) => `<tr><th>${esc(u.text)}${u.type ? ' <small>' + esc(typeAr(u.type)) + '</small>' : ''}</th><td>${u.amount ? money(u.amount) : '—'}</td><td class="act-cell"><a class="link" href="#new/purchase?up=${esc(u.id)}">تم الدفع</a></td></tr>`).join('')}</table>
     <p class="muted small">«تم الدفع» يفتح المصروف جاهزاً من الدفعة، وعند حفظه تُغلق الدفعة. <a href="#upcoming">كل المدفوعات القادمة</a></p></section>` : ''}`;
+}
+
+// ---------------------------------------------------------------- projections
+let scen = 'base';
+let draft = null; // assumptions being changed on this device, until saved for everyone
+const SCEN = [['low', 'منخفض'], ['base', 'أساسي'], ['high', 'مرتفع']];
+const KIND_AR = { single: 'شال واحد', offer: 'عرض شالين', offline: 'أوفلاين' };
+
+function projInputs() {
+  const st = draft;
+  const f = (name, v, label, unitTxt = '') => `<div><label for="pj-${name}">${label}${unitTxt ? ` <small>${unitTxt}</small>` : ''}</label><input id="pj-${name}" name="${name}" inputmode="decimal" dir="ltr" value="${esc(v)}"></div>`;
+  return `<details class="assume" id="pj-assume">
+    <summary>الافتراضات <small class="muted">${fmtN(st.months)} أشهر · ${fmtN(st.perMonth.base)} شال/شهر · ${fmtN(st.mix.single)}٪ واحد · ${fmtN(st.mix.offer)}٪ عرض · ${fmtN(st.mix.offline)}٪ أوفلاين</small></summary>
+    <form id="pj" class="form" novalidate>
+      <h3>الشالات المباعة في الشهر</h3>
+      <div class="grid3">${f('pm_low', st.perMonth.low, 'منخفض')}${f('pm_base', st.perMonth.base, 'أساسي')}${f('pm_high', st.perMonth.high, 'مرتفع')}</div>
+      <h3>من الشالات المباعة (٪)</h3>
+      <div class="grid3">${f('mix_single', st.mix.single, 'شال واحد')}${f('mix_offer', st.mix.offer, 'عرض شالين')}${f('mix_offline', st.mix.offline, 'أوفلاين')}</div>
+      <h3>السعر لكل طلب</h3>
+      <div class="grid3">${f('pr_single', st.prices.single, 'شال واحد')}${f('pr_offer', st.prices.offer, 'عرض شالين')}${f('pr_offline', st.prices.offline, 'أوفلاين')}</div>
+      <h3>المصاريف</h3>
+      <div class="grid2">${f('marketing', st.marketing, 'التسويق في الشهر')}${f('running', st.running, 'تشغيل في الشهر', 'سلة، اشتراكات')}</div>
+      <div class="grid2">${f('cardShare', st.cardShare, 'الدفع بالبطاقة', '٪ من الطلبات أونلاين')}${f('shipping', st.shipping, 'شحن علينا', 'لكل طلب أونلاين')}</div>
+      <h3>دفعة شالات جديدة <small>عند نفاد المخزون</small></h3>
+      <div class="grid2">${f('b_size', st.batch.size, 'عدد الشالات')}${f('b_raw', st.batch.rawPrice, 'سعر الشال الخام')}</div>
+      <div class="grid2">${f('sewPrice', st.sewPrice, 'الخياطة لكل شال')}${f('b_extra', st.batch.extra, 'إضافي لكل شال', 'إصلاح، إكراميات')}</div>
+      <div class="grid2">${f('months', st.months, 'عدد الأشهر')}<div></div></div>
+      <p class="err" hidden></p>
+      <button class="btn slim" id="pj-save" type="button">حفظ الافتراضات للشركاء</button>
+      <button class="btn slim ghost" id="pj-reset" type="button">الرجوع للمحفوظ</button>
+    </form>
+  </details>`;
+}
+
+function projTab({ cfg, mon, data }) {
+  const V = M.valuation(data);
+  if (V.mode !== 'map') return '<section class="card rep"><p class="muted">التوقعات تبدأ بعد بدء المتوسط المتحرك.</p></section>';
+  if (!draft) draft = P.projSettings(mon, S.purchases);
+  return `${projInputs()}<div id="pres">${projResults(cfg, mon, V)}</div>`;
+}
+
+// read the form into the assumptions; returns an error text, or ''
+function readProj(form) {
+  const v = (n) => num(form.elements[n].value);
+  const x = {
+    months: v('months'), perMonth: { low: v('pm_low'), base: v('pm_base'), high: v('pm_high') },
+    mix: { single: v('mix_single'), offer: v('mix_offer'), offline: v('mix_offline') },
+    prices: { single: v('pr_single'), offer: v('pr_offer'), offline: v('pr_offline') },
+    marketing: v('marketing'), running: v('running'), cardShare: v('cardShare'), shipping: v('shipping'),
+    batch: { size: v('b_size'), rawPrice: v('b_raw'), extra: v('b_extra') }, sewPrice: v('sewPrice'),
+  };
+  const nums = [x.months, ...Object.values(x.perMonth), ...Object.values(x.mix), ...Object.values(x.prices), x.marketing, x.running, x.cardShare, x.shipping, ...Object.values(x.batch), x.sewPrice];
+  if (nums.some((n) => !Number.isFinite(n) || n < 0)) return 'أرقام غير صحيحة.';
+  if (!Number.isInteger(x.months) || x.months < 1 || x.months > 24) return 'عدد الأشهر من 1 إلى 24.';
+  if (x.mix.single + x.mix.offer + x.mix.offline <= 0) return 'أدخل نسب الشالات المباعة.';
+  if (x.cardShare > 100) return 'الدفع بالبطاقة حتى 100٪.';
+  draft = x;
+  return '';
+}
+
+function runProj(cfg, mon, V, st) {
+  const L = V.L, unit = P.unitCosts(V);
+  const revenue = (S.sales || []).filter((r) => !r.del).reduce((a, r) => a + (Number(r.price) || 0), 0);
+  const paid = (S.purchases || []).filter((r) => !r.del).reduce((a, r) => a + (Number(r.amount) || 0), 0);
+  const base = {
+    start: today().slice(0, 7), months: st.months, mix: st.mix, prices: st.prices, cardFee: Number(mon.cardFee ?? 0.03),
+    cardShare: st.cardShare / 100, shipping: st.shipping, monthly: st.marketing + st.running,
+    batch: { size: st.batch.size, rawPrice: st.batch.rawPrice, sewPrice: st.sewPrice, extra: st.batch.extra },
+    kits: P.orderKits(cfg), kit: P.scarfKit(cfg), unit, have: P.onHand(V),
+    fin: { q: L.pools.fin.q, v: L.pools.fin.v }, raw: { q: L.pools.raw.q, v: L.pools.raw.v }, cash: revenue - paid,
+  };
+  const out = {};
+  for (const [k] of SCEN) out[k] = P.project({ ...base, perMonth: st.perMonth[k] });
+  return { out, base, unit };
+}
+
+function projResults(cfg, mon, V) {
+  const st = draft;
+  const { out, base, unit } = runProj(cfg, mon, V, st);
+  const r = out[scen];
+  const when = (m) => (m ? fmtMonth(m) : `ليس خلال ${fmtN(st.months)} أشهر`);
+  const ec = P.orderEconomics({ kits: base.kits, unit, scarfCost: V.unit('fin'), prices: st.prices, cardFee: base.cardFee, cardShare: base.cardShare, shipping: st.shipping });
+  const fresh = P.newScarfCost({ kit: base.kit, unit, raw: st.batch.rawPrice, sew: st.sewPrice, extra: st.batch.extra });
+  const firstBatch = r.batches[0];
+  return `
+  <div class="seg small" role="tablist" id="pj-scen">${SCEN.map(([k, l]) => `<button type="button" role="tab" aria-selected="${scen === k}" data-s="${k}">${l} · ${fmtN(st.perMonth[k])}</button>`).join('')}</div>
+  <div class="proj-sum">
+    <div class="${r.profit < 0 ? 'bad' : ''}"><small>صافي الربح في ${fmtN(st.months)} أشهر</small><b>${bdi(fmtN(r.profit, 0))}</b></div>
+    <div><small>الإيراد</small><b>${bdi(fmtN(r.revenue, 0))}</b></div>
+    <div class="${r.payback ? '' : 'bad'}"><small>تسترد كل ما صُرف</small><b>${esc(when(r.payback))}</b></div>
+    <div><small>${firstBatch ? 'دفعة جديدة' : 'المخزون يكفي'}</small><b>${firstBatch ? esc(fmtMonth(firstBatch.month)) : 'حتى النهاية'}</b>${firstBatch ? `<small>${fmtN(r.batches.length)} × ${fmtN(st.batch.size)} شال</small>` : ''}</div>
+  </div>
+  ${r.short ? `<p class="note bad small">المخزون لا يكفي من ${esc(fmtMonth(r.short))}: أدخل عدد شالات الدفعة الجديدة.</p>` : ''}
+  <section class="card rep">
+    <h2>شهراً بشهر <small>${esc(SCEN.find(([k]) => k === scen)[1])}</small></h2>
+    <table class="tbl wide months"><tr class="th"><th></th><th>مباع</th><th>الإيراد</th><th>الربح</th><th>النقد</th></tr>
+      ${r.rows.map((m) => `<tr><th>${esc(fmtMonth(m.month))}${m.sewn ? `<small class="u">خياطة ${fmtN(Math.round(m.sewn))}</small>` : ''}</th><td>${fmtN(Math.round(m.sold))}</td><td>${money(m.revenue)}</td><td>${money(m.profit)}</td><td>${money(m.cash)}</td></tr>`).join('')}
+    </table>
+    <p class="muted small">النقد = ما بقي لاسترداد كل ما صُرف (يبدأ من ${bdi(fmtN(base.cash, 0))}). الربح بعد تكلفة الشالات بالمتوسط المتحرك والتغليف والرسوم والمصاريف الشهرية. الخام يُخاط عندما ينقص الجاهز، ثم دفعة جديدة.</p>
+  </section>
+  <section class="card rep">
+    <h2>الحالات الثلاث</h2>
+    <table class="tbl wide months"><tr class="th"><th></th><th>شال/شهر</th><th>صافي الربح</th><th>تسترد في</th></tr>
+      ${SCEN.map(([k, l]) => `<tr><th>${l}</th><td>${fmtN(st.perMonth[k])}</td><td>${money(out[k].profit)}</td><td>${out[k].payback ? esc(fmtMonth(out[k].payback)) : '—'}</td></tr>`).join('')}
+    </table>
+  </section>
+  <section class="card rep">
+    <h2>لكل طلب اليوم</h2>
+    <table class="tbl wide kit"><tr class="th"><th></th><th>السعر</th><th>التكلفة</th><th>الربح</th><th>للشال</th></tr>
+      ${P.KINDS.map((k) => `<tr><th>${KIND_AR[k]}</th><td>${money(ec[k].price)}</td><td>${money(ec[k].cost)}</td><td>${money(ec[k].profit)}</td><td>${money(ec[k].perScarf)}</td></tr>`).join('')}
+    </table>
+    <p class="muted small">الشال بمتوسطه الآن ${bdi(fmtN(V.unit('fin'), 2))}. شال من دفعة جديدة: ${bdi(fmtN(fresh, 2))} (الخام والخياطة والمستلزمات من <a href="#more/bom">قائمة المواد</a>).</p>
+  </section>`;
+}
+
+function wireProj(main, { cfg, mon, data }) {
+  const form = $('#pj', main), pres = $('#pres', main);
+  if (!form || !pres) return;
+  const V = M.valuation(data);
+  const redraw = () => { pres.innerHTML = projResults(cfg, mon, V); wireScen(); };
+  const wireScen = () => pres.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', () => { scen = b.dataset.s; redraw(); }));
+  wireScen();
+  const err = $('.err', form);
+  form.addEventListener('input', () => {
+    const e = readProj(form);
+    err.textContent = e; err.hidden = !e;
+    if (!e) redraw();
+  });
+  $('#pj-reset', main).addEventListener('click', () => { draft = null; viewReports(main); });
+  $('#pj-save', main).addEventListener('click', (ev) => {
+    const e = readProj(form);
+    if (e) { err.textContent = e; err.hidden = false; return; }
+    const proj = { ...(S.money?.proj || {}), ...draft };
+    busy(ev.currentTarget, async () => {
+      try { await saveConfig('money', { proj }, 'تعديل افتراضات التوقعات').done; toast('تم الحفظ', 'ok'); }
+      catch (e2) { err.textContent = errText(e2); err.hidden = false; }
+    });
+  });
 }
