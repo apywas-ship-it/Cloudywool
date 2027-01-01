@@ -214,7 +214,12 @@ export function saveConfig(name, next, text) {
 export function writeLocks(list) {
   if (!list.length) return { done: Promise.resolve() };
   const args = [];
-  for (const x of list) args.push(new FieldPath('locks', x.id), x.f === undefined ? { u: x.u } : { u: x.u, f: x.f });
+  // a sale's lock also keeps its card fee: the rate, the fixed amount and the payment method it was for
+  for (const x of list) {
+    const v = { u: x.u };
+    if (x.f !== undefined) { v.f = x.f; v.fx = x.fx ?? 0; v.fm = x.fm ?? ''; }
+    args.push(new FieldPath('locks', x.id), v);
+  }
   const b = writeBatch(db);
   b.update(doc(db, 'config', 'money'), ...args);
   return { done: commit(b, 'تثبيت التكلفة') };

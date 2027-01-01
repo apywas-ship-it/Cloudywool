@@ -9,6 +9,13 @@ import { $, esc, fmtN, num, toast, errText, busy, bdi } from './ui.js';
 import { itemAr } from './const.js';
 
 const money2 = (n) => bdi(fmtN(n, 2));
+// «1 ر.س + 1٪» for a card method, from the payment settings
+export function feeText(mon, method) {
+  const r = M.feeRule(mon, method);
+  if (!r) return '';
+  const pct = Math.round(r.rate * 10000) / 100;
+  return `${method} ${r.fixed ? `${fmtN(r.fixed, r.fixed % 1 ? 2 : 0)} ر.س + ` : ''}${fmtN(pct, pct % 1 ? 2 : 0)}٪`;
+}
 let draft = null; // what is being edited on this device, until saved (kept while the screen redraws)
 export const bomReset = () => { draft = null; };
 
@@ -20,7 +27,7 @@ export function viewBom(main) {
   const unit = L ? P.unitCosts(L) : (k) => (k === P.TISSUE ? 0 : V.unit(k) || 0);
   const ps = P.projSettings(mon, S.purchases);
   const rules = cfg.packRules || {};
-  if (!draft) draft = { uses: P.scarfKit(cfg), perScarf: { ...(rules.perScarf || {}) }, perBox: { ...(rules.perBoxOrder || {}) }, tissue: Number(rules.tissuePerBox ?? 1), sew: ps.sewPrice };
+  if (!draft) draft = { uses: P.scarfKit(cfg), perScarf: { ...(rules.perScarf || {}) }, perBox: { ...(rules.perBoxOrder || {}) }, tissue: Number(rules.tissuePerBox ?? 1), sew: ps.sewPrice, ship: { ...ps.ship } };
   const can = isPartner();
   const inp = (attr, v) => (can ? `<input ${attr} inputmode="decimal" dir="ltr" value="${esc(v)}">` : bdi(fmtN(v, Number.isInteger(Number(v)) ? 0 : 2)));
   const row = (label, qtyCell, u, key) => `<tr data-row="${esc(key)}"><th>${label}</th><td>${qtyCell}</td><td data-u>${money2(u)}</td><td data-c></td></tr>`;
@@ -52,9 +59,17 @@ export function viewBom(main) {
     </table>
   </section>
   <section class="card rep">
+    <h2>الشحن لكل طلب <small>علينا، بعد ما يدفعه العميل</small></h2>
+    <table class="tbl wide bom"><tr class="th"><th></th><th></th><th>ر.س</th><th></th></tr>
+      <tr><th>طلب شال واحد</th><td></td><td>${inp('data-ship="single"', draft.ship.single)}</td><td></td></tr>
+      <tr><th>عرض شالين</th><td></td><td>${inp('data-ship="offer"', draft.ship.offer)}</td><td></td></tr>
+    </table>
+    <p class="muted small">أوفلاين بدون شحن.</p>
+  </section>
+  <section class="card rep">
     <h2>تكلفة كل طلب اليوم</h2>
     <table class="tbl wide kit" id="kits"></table>
-    <p class="muted small">الشال بمتوسطه الآن ${money2(fin)}، والأسعار من «التوقعات» (رسوم البطاقة ${fmtN((Number(mon.cardFee ?? 0.03)) * 100, 1)}% على الطلبات أونلاين).</p>
+    <p class="muted small">الشال بمتوسطه الآن ${money2(fin)}. الأسعار وطريقة الدفع من «التوقعات»: ${fmtN(ps.cardShare)}٪ من الطلبات أونلاين بالبطاقة، منها مدى ${fmtN(ps.madaShare)}٪ (${esc(feeText(mon, 'مدى'))})، والباقي ${esc(feeText(mon, 'فيزا'))}.</p>
   </section>
   ${can ? '<p class="err" hidden></p><button class="btn" id="save" type="button">حفظ الكميات</button><p class="muted small center">التعديل هنا يغيّر ما تخصمه الخياطة والمبيعات من الآن، ولا يغيّر أي سجل سابق.</p>' : ''}</div>`;
 
@@ -72,10 +87,11 @@ export function viewBom(main) {
     for (const [k, q] of Object.entries(draft.perBox)) set('pb:' + k, q, unit(k));
     // each kind of order, from the quantities above
     const kits = P.orderKits({ ...cfg, packRules: { ...rules, perScarf: draft.perScarf, perBoxOrder: draft.perBox, tissuePerBox: draft.tissue } });
-    const ec = P.orderEconomics({ kits, unit, scarfCost: fin, prices: ps.prices, cardFee: Number(mon.cardFee ?? 0.03), cardShare: ps.cardShare / 100, shipping: ps.shipping });
-    const NAMES = { single: 'شال واحد <small>علبة D19</small>', offer: 'عرض شالين <small>علبة T222</small>', offline: 'أوفلاين <small>بدون علبة</small>' };
-    $('#kits', main).innerHTML = `<tr class="th"><th></th><th>الشالات</th><th>التغليف</th><th>السعر</th><th>الربح</th></tr>
-      ${P.KINDS.map((k) => `<tr><th>${NAMES[k]}</th><td>${money2(ec[k].scarves)}</td><td>${money2(ec[k].pack)}</td><td>${money2(ec[k].price)}</td><td>${money2(ec[k].profit)}</td></tr>`).join('')}`;
+    const ec = P.orderEconomics({ kits, unit, scarfCost: fin, prices: ps.prices, feeAt: P.feeAtFor(mon, ps), ship: draft.ship });
+    const row2 = (label, f, cls = '') => `<tr class="${cls}"><th>${label}</th>${P.KINDS.map((k) => `<td>${money2(f(ec[k]))}</td>`).join('')}</tr>`;
+    $('#kits', main).innerHTML = `<tr class="th"><th></th><th>شال واحد<small>علبة D19</small></th><th>عرض شالين<small>علبة T222</small></th><th>أوفلاين<small>بدون علبة</small></th></tr>
+      ${row2('السعر', (x) => x.price)}${row2('الشالات', (x) => -x.scarves)}${row2('التغليف', (x) => -x.pack)}${row2('الشحن', (x) => -x.ship)}${row2('رسوم الدفع', (x) => -x.fee)}
+      ${row2('الربح', (x) => x.profit, 'strong')}${row2('للشال', (x) => x.perScarf)}`;
   }
   draw();
   $('#bomwrap', main).addEventListener('input', (e) => {
@@ -86,13 +102,14 @@ export function viewBom(main) {
     else if (t.dataset.ps) draft.perScarf[t.dataset.ps] = v;
     else if (t.dataset.pb) draft.perBox[t.dataset.pb] = v;
     else if (t.dataset.tissue !== undefined) draft.tissue = v;
+    else if (t.dataset.ship) draft.ship[t.dataset.ship] = v;
     else return;
     draw();
   });
   $('#save', main)?.addEventListener('click', (e) => {
     const err = $('.err', main);
     const bad = (m) => { err.textContent = m; err.hidden = false; };
-    const all = [draft.sew, draft.tissue, ...Object.values(draft.uses), ...Object.values(draft.perScarf), ...Object.values(draft.perBox)];
+    const all = [draft.sew, draft.tissue, ...Object.values(draft.ship), ...Object.values(draft.uses), ...Object.values(draft.perScarf), ...Object.values(draft.perBox)];
     if (all.some((x) => !Number.isFinite(Number(x)) || Number(x) < 0)) return bad('أرقام غير صحيحة.');
     const c2 = JSON.parse(JSON.stringify(S.cfg));
     c2.sewing = c2.sewing || {};
@@ -100,12 +117,13 @@ export function viewBom(main) {
     c2.packRules = { ...(c2.packRules || {}), perScarf: { ...draft.perScarf }, perBoxOrder: { ...draft.perBox }, tissuePerBox: draft.tissue };
     const m2 = JSON.parse(JSON.stringify(S.money || {}));
     m2.bomQty = { Scarf: 1, [P.SEWING]: 1, ...draft.uses, ...draft.perScarf };
-    m2.proj = { ...(m2.proj || {}), sewPrice: draft.sew };
+    m2.proj = { ...(m2.proj || {}), sewPrice: draft.sew, ship: { ...draft.ship } };
+    delete m2.proj.shipping; // shipping per order type now (single, offer)
     busy(e.currentTarget, async () => {
       try {
         await Promise.all([
           saveConfig('main', { sewing: c2.sewing, packRules: c2.packRules }, 'تعديل قائمة المواد (BOM)').done,
-          saveConfig('money', { bomQty: m2.bomQty, proj: m2.proj }, 'تعديل قائمة المواد: الكميات وسعر الخياطة').done,
+          saveConfig('money', { bomQty: m2.bomQty, proj: m2.proj }, 'تعديل قائمة المواد: الكميات والخياطة والشحن').done,
         ]);
         draft = null;
         toast('تم الحفظ', 'ok');

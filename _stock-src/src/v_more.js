@@ -109,7 +109,7 @@ const ACT_AR = { add: 'إضافة', edit: 'تعديل', del: 'حذف' };
 const FIELD_AR = {
   date: 'التاريخ', price: 'المبلغ', amount: 'المبلغ', qty: 'العدد', item: 'الصنف', lines: 'الأسطر', from: 'من', to: 'إلى', payer: 'الدفع من', payment: 'الدفع',
   channel: 'القناة', note: 'ملاحظة', text: 'الوصف', place: 'المكان', status: 'الحالة', type: 'النوع', colours: 'الألوان', partners: 'الحصص', breakEven: 'سعر التعادل',
-  cardFee: 'رسوم البطاقة', channels: 'القنوات', items: 'الأصناف', scarfLow: 'حد الشال', del: 'محذوف', shipping: 'الشحن', orderNo: 'رقم الطلب', pack: 'التغليف', box: 'العلبة',
+  cardFee: 'رسوم البطاقة', fees: 'رسوم الدفع', proj: 'افتراضات التوقعات', channels: 'القنوات', items: 'الأصناف', scarfLow: 'حد الشال', del: 'محذوف', shipping: 'الشحن', orderNo: 'رقم الطلب', pack: 'التغليف', box: 'العلبة',
 };
 const showVal = (v) => {
   const s = v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v);
@@ -188,7 +188,8 @@ export function viewSettings(main) {
     ${(cfg.items || []).filter((i) => i.group !== 'cost').map((i) => `<label for="low-${esc(i.key)}">تنبيه «قليل»: ${esc(itemAr(i.key))}</label><input id="low-${esc(i.key)}" data-low="${esc(i.key)}" inputmode="numeric" dir="ltr" value="${esc(i.low ?? 0)}">`).join('')}
     <p class="muted small">الطقطق والجلد وNFC لكل شال، وتغليف الطلب: في <a href="#more/bom">قائمة المواد (BOM)</a>.</p>
     <label for="be">سعر البيع لحساب نقطة التعادل</label><input id="be" name="be" inputmode="decimal" dir="ltr" value="${esc(money.breakEven ?? 199)}">
-    <label for="fee">رسوم البطاقة (%)</label><input id="fee" name="fee" inputmode="decimal" dir="ltr" value="${esc(((money.cardFee ?? 0.03) * 100).toFixed(2).replace(/\.00$/, ''))}">
+    <h3>رسوم الدفع لكل طلب</h3>
+    ${CARDS.map((m) => { const r = M.feeRule(money, m) || { fixed: 0, rate: 0 }; return `<div class="grid2"><div><label for="fx-${m}">${m}: ثابت (ر.س)</label><input id="fx-${m}" data-fx="${m}" inputmode="decimal" dir="ltr" value="${esc(M.round2(r.fixed))}"></div><div><label for="fr-${m}">${m}: نسبة (%)</label><input id="fr-${m}" data-fr="${m}" inputmode="decimal" dir="ltr" value="${esc(M.round2(r.rate * 100))}"></div></div>`; }).join('')}
     ${(money.partners || []).map((p, i) => `<label for="sh${i}">حصة ${esc(payerAr(p.key))} (%)</label><input id="sh${i}" data-share="${i}" inputmode="decimal" dir="ltr" value="${esc(M.round2((p.share || 0) * 100))}">`).join('')}
     <p class="err" hidden></p>
     <button class="btn" type="submit">حفظ</button>
@@ -222,14 +223,15 @@ export function viewSettings(main) {
     e.preventDefault();
     const f = e.target, err = $('.err', f);
     const bad = (m) => { err.textContent = m; err.hidden = false; };
-    const lowScarf = num(f.lowScarf.value), be = num(f.be.value), fee = num(f.fee.value);
-    if (![lowScarf, be, fee].every(Number.isFinite)) return bad('أرقام غير صحيحة.');
+    const lowScarf = num(f.lowScarf.value), be = num(f.be.value);
+    const fees = Object.fromEntries(CARDS.map((m) => [m, { fixed: num($(`[data-fx="${m}"]`, f).value), rate: num($(`[data-fr="${m}"]`, f).value) / 100 }]));
+    if (![lowScarf, be].every(Number.isFinite) || Object.values(fees).some((x) => !Number.isFinite(x.fixed) || !Number.isFinite(x.rate) || x.fixed < 0 || x.rate < 0 || x.rate >= 1)) return bad('أرقام غير صحيحة.');
     if (fee < 0 || fee > 20) return bad('رسوم البطاقة بين 0 و20%.');
     const c2 = JSON.parse(JSON.stringify(S.cfg));
     c2.scarfLow = lowScarf;
     for (const inp of f.querySelectorAll('[data-low]')) { const it = c2.items.find((i) => i.key === inp.dataset.low); if (it) it.low = num(inp.value) || 0; }
     const m2 = JSON.parse(JSON.stringify(S.money || {}));
-    m2.breakEven = be; m2.cardFee = fee / 100;
+    m2.breakEven = be; m2.fees = fees;
     const shares = [...f.querySelectorAll('[data-share]')].map((i) => num(i.value) / 100);
     if (shares.length) {
       if (shares.some((x) => !Number.isFinite(x)) || Math.abs(shares.reduce((a, x) => a + x, 0) - 1) > 0.001) return bad('مجموع الحصص يجب أن يساوي 100%.');
@@ -239,13 +241,16 @@ export function viewSettings(main) {
       try {
         await Promise.all([
           saveConfig('main', { scarfLow: c2.scarfLow, items: c2.items }, 'تعديل الإعدادات').done,
-          saveConfig('money', { breakEven: m2.breakEven, cardFee: m2.cardFee, partners: m2.partners }, 'تعديل الأسعار والحصص').done,
+          saveConfig('money', { breakEven: m2.breakEven, fees: m2.fees, partners: m2.partners }, 'تعديل الأسعار والرسوم والحصص').done,
         ]);
         toast('تم الحفظ', 'ok');
       } catch (err2) { bad(errText(err2)); }
     });
   });
 }
+
+// card methods with a fee per order (fixed + rate); cash and transfers have none
+const CARDS = ['مدى', 'فيزا'];
 
 // ---------------------------------------------------------------- upcoming payments (partners)
 export function viewUpcoming(main) {

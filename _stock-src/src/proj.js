@@ -1,6 +1,6 @@
 // The BOM (what a finished scarf and each kind of order use) and the projections (the months ahead from today's
 // stock and costs). Pure functions: the screens are v_bom.js and the «التوقعات» tab in v_reports.js.
-import { BOX_ITEMS, PRINT } from './model.js';
+import { BOX_ITEMS, PRINT, feeRule, feeOf, dearestCard } from './model.js';
 
 export const TISSUES = ['Tissue paper - white', 'Tissue paper - brown', 'Tissue paper - black'];
 export const TISSUE = '#tissue'; // any tissue colour, at their average
@@ -50,16 +50,32 @@ export function newScarfCost({ kit, unit, raw, sew, extra = 0 }) {
   return raw + sew + extra + Object.entries(kit).reduce((a, [k, n]) => a + (Number(n) || 0) * unit(k), 0);
 }
 
-// One order of each kind: price, what it costs (scarves at scarfCost, packaging, card fee, shipping) and the profit.
-export function orderEconomics({ kits, unit, scarfCost, prices, cardFee, cardShare, shipping }) {
+// What an online order pays in card fees on average at a price: the share paid by card (cardShare %), of which
+// madaShare % by مدى and the rest by the dearest other card (فيزا). Fees per order: fixed + rate (money.fees).
+export function feeAtFor(money, { cardShare = 100, madaShare = 0 } = {}) {
+  const mada = feeRule(money, 'مدى');
+  const others = Object.keys(money?.fees || {}).filter((k) => k !== 'مدى').map((k) => feeRule(money, k));
+  const legacy = dearestCard(money);
+  const card = Math.min(1, Math.max(0, (Number(cardShare) || 0) / 100)), ms = Math.min(1, Math.max(0, (Number(madaShare) || 0) / 100));
+  return (price) => {
+    if (!(price > 0)) return 0;
+    const other = others.length ? Math.max(...others.map((r) => feeOf(r, price))) : feeOf(legacy, price);
+    const m = mada ? feeOf(mada, price) : other;
+    return card * (ms * m + (1 - ms) * other);
+  };
+}
+
+// One order of each kind: price, what it costs (scarves at scarfCost, packaging, shipping, card fee) and the
+// profit. feeAt(price): the card fee of an online order; ship: { single, offer } per order (offline: none).
+export function orderEconomics({ kits, unit, scarfCost, prices, feeAt, ship = {} }) {
   const out = {};
   for (const k of KINDS) {
     const kit = kits[k], price = Number(prices[k]) || 0, online = k !== 'offline';
     const pack = Object.entries(kit.items).reduce((a, [it, n]) => a + n * unit(it), 0);
-    const fee = online ? price * cardFee * cardShare : 0, ship = online ? Number(shipping) || 0 : 0;
+    const fee = online ? feeAt(price) : 0, shipK = online ? Number(ship[k]) || 0 : 0;
     const scarves = kit.q * scarfCost;
-    const profit = price - scarves - pack - fee - ship;
-    out[k] = { q: kit.q, price, scarves, pack, fee, ship, cost: scarves + pack + fee + ship, profit, perScarf: profit / kit.q };
+    const profit = price - scarves - pack - fee - shipK;
+    out[k] = { q: kit.q, price, scarves, pack, fee, ship: shipK, cost: scarves + pack + fee + shipK, profit, perScarf: profit / kit.q };
   }
   return out;
 }
@@ -72,9 +88,10 @@ export const addMonths = (ym, n) => {
 // Month by month: scarves sold (finished stock first; the raw scarves are sewn when the finished run short; then a
 // new batch is bought and sewn), revenue, the moving-average cost of what sold, packaging, card fees, shipping and
 // the monthly costs; the cash still to recover goes down with each month's cash in and out.
-// o: { start, months, perMonth, mix: {single, offer, offline} (shares of the scarves), prices (per order), cardFee,
-//      cardShare, shipping (per online order), monthly, batch: { size, rawPrice, sewPrice, extra }, kits, kit (what a
-//      sewn scarf uses), unit(k), have: { item: on hand }, fin: { q, v }, raw: { q, v }, cash (negative: still to recover) }
+// o: { start, months, perMonth, mix: {single, offer, offline} (shares of the scarves), prices (per order), feeAt
+//      (card fee of an online order at a price), ship: { single, offer } per order, monthly, batch: { size, rawPrice,
+//      sewPrice, extra }, kits, kit (what a sewn scarf uses), unit(k), have: { item: on hand }, fin: { q, v },
+//      raw: { q, v }, cash (negative: still to recover) }
 export function project(o) {
   let finQ = Math.max(0, o.fin.q), finV = o.fin.v, rawQ = Math.max(0, o.raw.q), rawV = o.raw.v, cash = o.cash;
   const have = { ...o.have };
@@ -116,7 +133,7 @@ export function project(o) {
       const orders = (sold * mix[k]) / o.kits[k].q;
       const price = Number(o.prices[k]) || 0;
       revenue += orders * price;
-      if (k !== 'offline') { fees += orders * price * o.cardFee * o.cardShare; ship += orders * (Number(o.shipping) || 0); }
+      if (k !== 'offline') { fees += orders * o.feeAt(price); ship += orders * (Number(o.ship?.[k]) || 0); }
       for (const [it, per] of Object.entries(o.kits[k].items)) { const t = take(it, orders * per); pack += t.cost; out += t.cash; }
     }
     const profit = revenue - fees - ship - cogs - pack - o.monthly;
@@ -135,18 +152,21 @@ const latestUnit = (purchases, item) => {
   return l ? Number(l.amount) / Number(l.qty) : null;
 };
 
-// The assumptions: what the partners saved (money.proj), else starting values to change. Shares and the card
-// share are percents. sewPrice is the sewing price per scarf used by the BOM and the projections.
+// The assumptions: what the partners saved (money.proj), else starting values to change. Shares are percents:
+// cardShare of online orders paid by card, madaShare of those by مدى (0: all at the dearer card, to be safe).
+// sewPrice (sewing per scarf) and ship (shipping per order: single, offer) belong to the BOM page.
 export function projSettings(money, purchases) {
   const p = money?.proj || {};
   const sew = p.sewPrice ?? latestUnit(purchases, SEWING) ?? money?.mapStart?.finParts?.sewing ?? 8;
+  const oldShip = typeof p.shipping === 'number' ? { single: p.shipping, offer: p.shipping } : {};
   return {
     months: p.months ?? 4,
     perMonth: { low: 30, base: 60, high: 90, ...(p.perMonth || {}) },
     mix: { single: 40, offer: 40, offline: 20, ...(p.mix || {}) },
     prices: { single: Number(money?.breakEven) || 199, offer: 299, offline: 150, ...(p.prices || {}) },
     cardShare: p.cardShare ?? 100,
-    shipping: p.shipping ?? 0,
+    madaShare: p.madaShare ?? 0,
+    ship: { single: 0, offer: 0, ...oldShip, ...(p.ship || {}) },
     marketing: p.marketing ?? 0,
     running: p.running ?? 0,
     batch: { size: 120, rawPrice: r2(latestUnit(purchases, 'Scarf') ?? 30), extra: 0, ...(p.batch || {}) },

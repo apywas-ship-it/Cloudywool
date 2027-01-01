@@ -219,7 +219,8 @@ export function costModel(money, purchases) {
   const scarf = u['Scarf'] || 0;
   const boxPrint = u['Box printing (per box)'] || 0;
   const extrasPerBox = boxPrint + u.__tissueAvg + (u['Sticker - inside'] || 0) + (u['Sticker - outside'] || 0) + (u['Story card'] || 0);
-  return { u, bom, scarf, boxPrint, extrasPerBox, bomQty, overhead, overPerScarf, cardFee: Number(money?.cardFee ?? 0.03) };
+  const card = dearestCard(money, Number(money?.breakEven) || 199);
+  return { u, bom, scarf, boxPrint, extrasPerBox, bomQty, overhead, overPerScarf, cardFee: card.rate, cardFixed: card.fixed, fees: money?.fees, legacyFee: Number(money?.cardFee ?? 0.03) };
 }
 
 const BOXES = ['One-scarf box', 'Two-scarf box'];
@@ -234,7 +235,7 @@ export function saleCosts(cm, s) {
     if (BOXES.includes(item)) boxes += Number(n);
   }
   packCost += boxes * cm.boxPrint;
-  const fee = s.payment === 'بطاقة' && price > 0 ? price * cm.cardFee : 0;
+  const fee = feeOf(feeRule({ fees: cm.fees, cardFee: cm.legacyFee ?? cm.cardFee }, s.payment), price);
   const ship = Number(s.shipping) || 0;
   return { q, price, scarfCost, packCost, fee, ship, profit: price - ship - fee - scarfCost - packCost };
 }
@@ -314,10 +315,11 @@ export function stockValue(cm, stock) {
   return { value, parts, scarves, finished };
 }
 
-// Scarves still to sell to get back everything spent. Profit per scarf = price, less the card fee,
-// the full scarf cost, a one-scarf box and the box extras. At the set price and at the real average price.
+// Scarves still to sell to get back everything spent. Profit per scarf = price, less the card fee (the dearest
+// card: fixed + rate), the full scarf cost, a one-scarf box and the box extras. At the set price and at the real
+// average price.
 export function breakEven(money, cm, allTimeCashLeft, sales) {
-  const per = (price) => price * (1 - cm.cardFee) - cm.bom - (cm.u['One-scarf box'] || 0) - cm.extrasPerBox;
+  const per = (price) => price * (1 - cm.cardFee) - (cm.cardFixed || 0) - cm.bom - (cm.u['One-scarf box'] || 0) - cm.extrasPerBox;
   const need = (pp) => (allTimeCashLeft >= 0 ? 0 : pp > 0 ? Math.ceil(-allTimeCashLeft / pp - 1e-9) : null);
   const price = Number(money?.breakEven) || 0;
   let rev = 0, q = 0;
@@ -398,7 +400,8 @@ export function monthRange(ym) {
 //  - Sewing («الخياطة كاملة» ×N) turns N raw scarves into finished ones: their raw cost, the supplies the sewing
 //    uses and the sewing price. Repairs, tips and every other «تصنيع» cost go to the finished scarves in stock.
 //  - What leaves stock (sale, gift, damage, use, a count that finds less) leaves at the average of that moment.
-//    That cost is locked (money.locks[record id] = { u: { pool: unit }, f: card fee rate }), so nothing recorded
+//    That cost is locked (money.locks[record id] = { u: { pool: unit }, f: card fee rate, fx: fixed fee, fm: the
+//    payment method }), so nothing recorded
 //    later changes it. Records before the opening point are locked at the cost the app showed when they were made.
 // Tips and porters go on every scarf in stock (raw and finished, by count); repairs and other manufacturing costs
 // on the finished ones. Once mapStart.printLinked is set, box printing is part of its own box's cost (printBoxOf);
@@ -415,6 +418,22 @@ export function printBoxOf(p) {
   const t = `${p?.text || ''} ${p?.remarks || ''}`;
   const pick = (one, two) => (one && !two ? BOX_ITEMS[0] : two && !one ? BOX_ITEMS[1] : null);
   return pick(/D19/i.test(t), /T222/i.test(t)) || pick(/صغير|شال واحد/.test(t), /كبير|شالين/.test(t));
+}
+
+// Payment fees per order: each card method has a fixed amount and a rate (money.fees, e.g. مدى 1 ر.س + 1%,
+// فيزا 1 ر.س + 2%); the old «بطاقة» is a rate only (money.cardFee). Cash and transfers cost nothing.
+export function feeRule(money, method) {
+  const f = money?.fees?.[method];
+  if (f) return { fixed: Number(f.fixed) || 0, rate: Number(f.rate) || 0 };
+  if (method === 'بطاقة') return { fixed: 0, rate: Number(money?.cardFee ?? 0.03) };
+  return null;
+}
+export const feeOf = (rule, price) => (rule && price > 0 ? rule.fixed + price * rule.rate : 0);
+// The dearest card at a price: break-even counts every sale as paid with it, to be on the safe side.
+export function dearestCard(money, price = 199) {
+  const rules = Object.keys(money?.fees || {}).map((k) => feeRule(money, k));
+  if (!rules.length) return { fixed: 0, rate: Number(money?.cardFee ?? 0.03) };
+  return rules.reduce((a, b) => (feeOf(b, price) > feeOf(a, price) ? b : a));
 }
 const OUT_CAT = { [GIFTS]: 'gift', [WASTE]: 'waste', [USED]: 'used', [SUPPLIER]: 'waste' };
 const tOf = (r) => Number(r.t || r.atMs || 0);
@@ -433,7 +452,6 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
   const places = stockPlaces(cfg), isStock = new Set(places);
   const group = {};
   for (const it of cfg?.items || []) group[it.key] = it.group;
-  const cardFee = Number(money?.cardFee ?? 0.03);
 
   // every record, in the app's order: date, then the time it was made
   const ev = [];
@@ -514,7 +532,7 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
     const need = {};
     let miss = e.col === 'sales' && typeof locks[id]?.f !== 'number';
     for (const l of lines) if (lockU(id, l.k) === null) { need[l.k] = l.u; miss = true; }
-    if (miss) toLock.push({ id, u: { ...(locks[id]?.u || {}), ...need }, ...(e.col === 'sales' ? { f: extra.rate } : {}) });
+    if (miss) toLock.push({ id, u: { ...(locks[id]?.u || {}), ...need }, ...(e.col === 'sales' ? { f: extra.rate, fx: extra.fixed, fm: extra.method } : {}) });
   }
   const unitFor = (e, k, fallback) => lockU(e.r.id, k) ?? (e.post ? fallback ?? unitOf(k) : openU(k));
   const stockItem = (item) => item === 'Scarf' || group[item] === 'supply' || group[item] === 'pack';
@@ -608,8 +626,11 @@ export function ledger({ cfg, money, purchases, moves, sales, counts }, upto = n
     if (e.post) ls.forEach(take);
     for (const l of s.lines || []) phys('scarf', place, l.colour, -(Number(l.qty) || 0));
     for (const [item, n] of Object.entries(s.pack || {})) phys('pack', place, item, -(Number(n) || 0));
-    const rate = typeof locks[s.id]?.f === 'number' ? locks[s.id].f : cardFee;
-    note(e, 'sale', ls, { rate, fee: s.payment === 'بطاقة' && price > 0 ? price * rate : 0 });
+    // the fee as it stood when the sale was made (locked with its method); a card method changed since: today's
+    const lk = locks[s.id], cur = feeRule(money, s.payment);
+    const same = lk && typeof lk.f === 'number' && (lk.fm === undefined ? s.payment === 'بطاقة' : lk.fm === s.payment);
+    const rule = !cur ? null : same ? { fixed: Number(lk.fx) || 0, rate: lk.f } : cur;
+    note(e, 'sale', ls, { rate: rule ? rule.rate : 0, fixed: rule ? rule.fixed : 0, method: s.payment || '', fee: feeOf(rule, price) });
   }
 
   function onCount(e) {
@@ -684,7 +705,6 @@ export function ledgerOf(data, upto = null) {
 function pnlMap({ money, purchases, sales, from, to }, L) {
   const S = live(sales).filter((s) => inRange(s.date, from, to));
   const r = { pieces: 0, revenue: 0, byChannel: {}, scarfCost: 0, packUsed: 0, fees: 0, ship: 0, orders: 0 };
-  const cardFee = Number(money?.cardFee ?? 0.03);
   for (const s of S) {
     const q = saleQty(s), price = Number(s.price) || 0, c = L.costs[s.id];
     r.pieces += q; r.revenue += price; r.ship += Number(s.shipping) || 0;
@@ -693,7 +713,7 @@ function pnlMap({ money, purchases, sales, from, to }, L) {
     if (c) {
       for (const l of c.lines) { if (isScarfPool(l.k)) r.scarfCost += l.q * l.u; else r.packUsed += l.q * l.u; }
       r.fees += c.fee || 0;
-    } else if (s.payment === 'بطاقة' && price > 0) r.fees += price * cardFee;
+    } else r.fees += feeOf(feeRule(money, s.payment), price);
   }
   let gifts = 0, waste = 0;
   r.giftsCost = 0; r.wasteCost = 0; r.countDiff = 0;
@@ -763,7 +783,7 @@ export function perScarfCosts(V, money) {
   return {
     bom: u('fin') + u('Care card'), scarf: u('raw'), u: { 'One-scarf box': u('One-scarf box') },
     extrasPerBox: u(PRINT) + tAvg + u('Sticker - inside') + u('Sticker - outside') + u('Story card'),
-    cardFee: Number(money?.cardFee ?? 0.03), overPerScarf: 0,
+    ...(() => { const c = dearestCard(money, Number(money?.breakEven) || 199); return { cardFee: c.rate, cardFixed: c.fixed }; })(), overPerScarf: 0,
   };
 }
 
